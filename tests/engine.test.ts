@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyMove, createGame, joinGame, type Game, type Player } from "../lib/engine";
+import { applyMove, createGame, idleLobbyPlayers, joinGame, LOBBY_IDLE_MS, type Game, type Player } from "../lib/engine";
 import type { Role } from "../lib/roles";
 
 function setup(n: number): { g: Game; ps: Player[] } {
@@ -192,3 +192,38 @@ test("game ends when one player remains; exiled coins are returned", () => {
 function influenceOf(p: Player) {
   return p.cards.filter((c) => !c.revealed).length;
 }
+
+test("host can kick in the lobby; others can't", () => {
+  const { game: g } = createGame("KICK", "Host");
+  const a = joinGame(g, "A");
+  const b = joinGame(g, "B");
+  assert.throws(() => applyMove(g, a.id, { type: "kick", playerId: b.id }));
+  applyMove(g, g.hostId, { type: "kick", playerId: b.id });
+  assert.deepEqual(g.players.map((p) => p.name), ["Host", "A"]);
+});
+
+test("leaving host hands the host role on", () => {
+  const { game: g } = createGame("LEAV", "Host");
+  const a = joinGame(g, "A");
+  applyMove(g, g.hostId, { type: "leave" });
+  assert.equal(g.hostId, a.id);
+});
+
+test("lobby players who stop polling are flagged idle", () => {
+  const { game: g } = createGame("IDLE", "Host");
+  const a = joinGame(g, "A");
+  const now = Date.now() + LOBBY_IDLE_MS + 5000;
+  const host = g.players[0];
+  assert.deepEqual(idleLobbyPlayers(g, { [host.token]: now - 1000 }, now), [a.id]);
+  assert.deepEqual(idleLobbyPlayers(g, { [host.token]: now, [a.token]: now }, now), []);
+});
+
+test("winning a challenge records a public reveal", () => {
+  const { g, ps } = setup(3);
+  give(ps[0], "magnate", "warden");
+  applyMove(g, ps[0].id, { type: "action", action: "tax" });
+  applyMove(g, ps[1].id, { type: "challenge" });
+  applyMove(g, ps[0].id, { type: "reveal", cardIndex: 0 });
+  assert.equal(g.flash?.playerId, ps[0].id);
+  assert.equal(g.flash?.role, "magnate");
+});

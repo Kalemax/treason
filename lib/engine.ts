@@ -23,6 +23,14 @@ export interface Player {
   token: string;
   coins: number;
   cards: Card[];
+  joinedAt?: number;
+}
+
+/** A card shown publicly to prove a claim, before it is shuffled back into the Court. */
+export interface Flash {
+  id: number;
+  playerId: string;
+  role: Role;
 }
 
 export interface Act {
@@ -77,11 +85,15 @@ export interface Game {
   logSeq: number;
   lastWinnerId: string | null;
   createdAt: number;
+  /** When the current lobby opened (creation or rematch); grace period for presence. */
+  lobbySince?: number;
+  flash?: Flash | null;
 }
 
 export type Move =
   | { type: "start" }
   | { type: "leave" }
+  | { type: "kick"; playerId: string }
   | { type: "rematch" }
   | { type: "action"; action: ActionType; targetId?: string }
   | { type: "pass" }
@@ -157,6 +169,7 @@ export function createGame(code: string, hostName: string): { game: Game; player
     logSeq: 0,
     lastWinnerId: null,
     createdAt: Date.now(),
+    lobbySince: Date.now(),
   };
   log(game, `${player.name} created the game.`);
   return { game, player };
@@ -165,7 +178,29 @@ export function createGame(code: string, hostName: string): { game: Game; player
 function newPlayer(name: string): Player {
   const clean = name.trim().slice(0, 20);
   if (!clean) throw new GameError("Enter a name");
-  return { id: randomId(10), name: clean, token: randomId(32), coins: 0, cards: [] };
+  return { id: randomId(10), name: clean, token: randomId(32), coins: 0, cards: [], joinedAt: Date.now() };
+}
+
+/** Removes a player from the lobby, handing the host role on if needed. */
+export function removeFromLobby(g: Game, playerId: string, how: string): void {
+  const p = getPlayer(g, playerId);
+  g.players = g.players.filter((x) => x.id !== playerId);
+  log(g, `${p.name} ${how}.`);
+  if (g.hostId === playerId && g.players.length > 0) {
+    g.hostId = g.players[0].id;
+    log(g, `${g.players[0].name} is now the host.`);
+  }
+}
+
+/** Lobby players who haven't polled for this long are dropped (closed tab, lost connection). */
+export const LOBBY_IDLE_MS = 30_000;
+
+/** Ids of lobby players whose last poll (by token) is older than LOBBY_IDLE_MS. */
+export function idleLobbyPlayers(g: Game, lastSeen: Record<string, number>, now = Date.now()): string[] {
+  if (g.phase.type !== "lobby") return [];
+  return g.players
+    .filter((p) => now - Math.max(lastSeen[p.token] ?? 0, p.joinedAt ?? 0, g.lobbySince ?? 0) > LOBBY_IDLE_MS)
+    .map((p) => p.id);
 }
 
 export function joinGame(g: Game, name: string): Player {
@@ -214,16 +249,17 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       startGame(g);
       return;
 
-    case "leave": {
+    case "leave":
       if (phase.type !== "lobby") throw new GameError("You can only leave from the lobby");
-      g.players = g.players.filter((p) => p.id !== playerId);
-      log(g, `${me.name} left.`);
-      if (g.hostId === playerId && g.players.length > 0) {
-        g.hostId = g.players[0].id;
-        log(g, `${g.players[0].name} is now the host.`);
-      }
+      removeFromLobby(g, playerId, "left");
       return;
-    }
+
+    case "kick":
+      if (phase.type !== "lobby") throw new GameError("Players can only be kicked from the lobby");
+      if (playerId !== g.hostId) throw new GameError("Only the host can kick players");
+      if (move.playerId === playerId) throw new GameError("You can't kick yourself");
+      removeFromLobby(g, move.playerId, "was kicked by the host");
+      return;
 
     case "rematch":
       if (phase.type !== "ended") throw new GameError("The game hasn't ended");
@@ -234,6 +270,8 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       }
       g.deck = [];
       g.currentPlayerId = null;
+      g.flash = null;
+      g.lobbySince = Date.now();
       g.phase = { type: "lobby" };
       log(g, "Back to the lobby for a rematch.");
       return;
@@ -503,6 +541,7 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     if (card.role === phase.claimedRole) {
       // Proven: shuffle the card back into the Court and draw a replacement.
       log(g, `${me.name} reveals ${roleName(card.role)} and wins the challenge.`);
+      g.flash = { id: g.logSeq, playerId: me.id, role: card.role };
       g.deck.push(card.role);
       shuffle(g.deck);
       card.role = g.deck.pop()!;

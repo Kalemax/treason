@@ -86,6 +86,28 @@ export async function mutateGame<T>(code: string, fn: (g: Game) => T): Promise<{
   throw new Error("The game is busy, try again");
 }
 
+// Lobby presence: last poll time per player token, kept apart from the game record so
+// polling never contends with real moves.
+const seenKey = (code: string) => `treason:seen:${code}`;
+
+export async function touchPresence(code: string, token: string): Promise<Record<string, number>> {
+  const now = Date.now();
+  if (!redis) {
+    const all = JSON.parse(mem.get(seenKey(code)) ?? "{}") as Record<string, number>;
+    all[token] = now;
+    mem.set(seenKey(code), JSON.stringify(all));
+    return all;
+  }
+  const p = redis.pipeline();
+  p.hset(seenKey(code), { [token]: now });
+  p.expire(seenKey(code), TTL_SECONDS);
+  p.hgetall<Record<string, number>>(seenKey(code));
+  const [, , all] = (await p.exec()) as [unknown, unknown, Record<string, number | string> | null];
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(all ?? {})) out[k] = Number(v);
+  return out;
+}
+
 export class NotFoundError extends Error {
   constructor() {
     super("Game not found");

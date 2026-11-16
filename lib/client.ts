@@ -49,8 +49,19 @@ export function joinGameReq(code: string, name: string) {
   });
 }
 
-export function fetchView(code: string, token: string | undefined, version?: number) {
-  const q = version ? `?v=${version}` : "";
+export function clearSeat(code: string) {
+  try {
+    localStorage.removeItem(key(code));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function fetchView(code: string, token: string | undefined, version?: number, inLobby = false) {
+  const params = new URLSearchParams();
+  if (version) params.set("v", String(version));
+  if (inLobby) params.set("lobby", "1");
+  const q = params.size ? `?${params}` : "";
   return call<GameView | { unchanged: true }>(`/api/games/${encodeURIComponent(code)}${q}`, {
     headers: token ? { "x-player-token": token } : {},
   });

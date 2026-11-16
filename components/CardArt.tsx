@@ -104,6 +104,16 @@ export function CardArt({ role, dim = false }: { role: Role; dim?: boolean }) {
   );
 }
 
+/** Just the character's emblem, for small inline use (buttons, reference table). */
+export function RoleIcon({ role }: { role: Role }) {
+  const r = ROLES[role];
+  return (
+    <svg viewBox="46 54 108 148" className="role-icon" aria-hidden="true">
+      <Emblem role={role} accent={r.accent} color={r.color} />
+    </svg>
+  );
+}
+
 export function CardBack() {
   return (
     <svg viewBox="0 0 200 280" className="card-svg" role="img" aria-label="Face-down card">

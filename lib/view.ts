@@ -1,5 +1,5 @@
 // What a single player is allowed to see. Hidden cards and the Court deck never leave the server.
-import { availableActions, blockOptions, canChallenge, isAlive, type Game, type LogEntry, type Phase } from "./engine";
+import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Phase } from "./engine";
 import type { ActionType, Role } from "./roles";
 
 export interface PublicCard {
@@ -30,6 +30,7 @@ export interface GameView {
   phase: PublicPhase;
   log: LogEntry[];
   lastWinnerId: string | null;
+  flash: Flash | null;
   you: {
     actions: ActionType[];
     canChallenge: boolean;
@@ -66,6 +67,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
     phase,
     log: g.log,
     lastWinnerId: g.lastWinnerId,
+    flash: g.flash ?? null,
     you: me
       ? {
           actions: availableActions(g, me),

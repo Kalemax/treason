@@ -688,3 +688,284 @@ label {
     gap: 0.6rem;
   }
 }
+
+/* ---------- lobby extras ---------- */
+
+.lobby-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: #2a2312;
+  border: 1px solid var(--gold);
+  color: var(--gold-2);
+  font-size: 0.9rem;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* ---------- target selection ---------- */
+
+button.seat {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seat.targetable {
+  border-color: var(--gold-2);
+  background: #262033;
+  box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(240, 207, 122, 0.35);
+  animation: target-glow 1.3s ease-in-out infinite;
+}
+
+.seat.targetable:hover {
+  transform: translateY(-3px);
+  background: #2f2740;
+}
+
+@keyframes target-glow {
+  50% {
+    box-shadow: 0 0 0 2px var(--gold-2), 0 0 32px rgba(240, 207, 122, 0.6);
+  }
+}
+
+/* ---------- action picker ---------- */
+
+.action-section {
+  width: 100%;
+  text-align: left;
+}
+
+.action-section h4 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin: 0 0 0.4rem;
+}
+
+.btn.action.general {
+  background: #2d2b38;
+  border-color: #4a4757;
+}
+
+.action-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.role-icon {
+  width: 16px;
+  height: 22px;
+  flex: none;
+}
+
+.btn.action.unavailable,
+.btn.action.unavailable:disabled {
+  background: #121116;
+  border: 1px dashed #2c2a33;
+  color: #57535f;
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.btn.action.unavailable .action-sub {
+  color: #6b6672;
+}
+
+.btn.action.unavailable .role-icon {
+  opacity: 0.35;
+}
+
+/* ---------- modals ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 5, 10, 0.72);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 20;
+}
+
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-width: 760px;
+  width: 100%;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.reference-card {
+  background: linear-gradient(180deg, #ece8e0, #d9d4ca);
+  color: #26232b;
+  padding: 1.1rem 1.2rem 1.3rem;
+  border: 3px solid #b9b2a5;
+}
+
+.ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ref-head h2 {
+  font-size: 1.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin: 0 auto;
+  padding-left: 3.5rem;
+}
+
+.reference-card .btn.ghost {
+  color: #26232b;
+  border-color: #a39c90;
+}
+
+.ref-sub {
+  text-align: center;
+  margin: 0.2rem 0 0.9rem;
+  font-weight: 600;
+}
+
+.reference-card .muted {
+  color: #6c6672;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.ref-table-wrap {
+  overflow-x: auto;
+}
+
+.ref-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  font-size: 0.9rem;
+  min-width: 520px;
+}
+
+.ref-table th {
+  font-family: var(--font-display), serif;
+  text-align: center;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.95rem;
+}
+
+.ref-table td {
+  background: rgba(255, 255, 255, 0.55);
+  text-align: center;
+  padding: 0.45rem 0.5rem;
+  font-weight: 600;
+}
+
+.ref-table td:first-child {
+  border-radius: 6px 0 0 6px;
+  width: 150px;
+}
+
+.ref-table td:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.ref-effect em {
+  display: block;
+  font-weight: 400;
+  font-size: 0.78rem;
+}
+
+.ref-role {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #fff;
+  padding: 0.3rem 0.5rem;
+  border-radius: 5px;
+  border-left: 4px solid;
+  font-family: var(--font-display), serif;
+  font-size: 0.85rem;
+}
+
+.ref-x {
+  color: #3b3640;
+  font-size: 1.05rem;
+}
+
+.ref-dash {
+  color: #3b3640;
+}
+
+/* ---------- challenge reveal ---------- */
+
+.modal-backdrop.flash {
+  cursor: pointer;
+  animation: fade-in 0.2s ease-out;
+}
+
+.flash-body {
+  text-align: center;
+  max-width: 360px;
+}
+
+.flash-body h3 {
+  margin-top: 1rem;
+  font-size: 1.5rem;
+  color: var(--gold-2);
+}
+
+.flip-card {
+  width: 190px;
+  margin: 0 auto;
+  perspective: 900px;
+}
+
+.flip-inner {
+  position: relative;
+  aspect-ratio: 200 / 280;
+  transform-style: preserve-3d;
+  animation: flip 0.9s 0.25s ease-in-out both;
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.6));
+}
+
+.flip-front {
+  transform: rotateY(180deg);
+}
+
+@keyframes flip {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

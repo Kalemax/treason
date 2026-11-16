@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CardArt } from "@/components/CardArt";
 import { createGameReq, joinGameReq, saveSeat } from "@/lib/client";
 import { ALL_ROLES } from "@/lib/roles";
@@ -11,6 +11,15 @@ export default function Home() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const removed = new URLSearchParams(window.location.search).get("removed");
+    if (removed) {
+      setNotice(`You're no longer in game ${removed.toUpperCase().slice(0, 4)}.`);
+      window.history.replaceState(null, "", "/");
+    }
+  }, []);
 
   async function run(fn: () => Promise<{ code: string; token: string; playerId: string }>) {
     setError("");
@@ -38,6 +47,7 @@ export default function Home() {
         ))}
       </div>
       <div className="panel home-form">
+        {notice && <p className="notice">{notice}</p>}
         <label>
           Your name
           <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} placeholder="e.g. Natasha" />
