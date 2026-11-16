@@ -13,6 +13,7 @@ export interface PublicPlayer {
   coins: number;
   cards: PublicCard[];
   alive: boolean;
+  isBot: boolean;
 }
 
 export type PublicPhase =
@@ -55,6 +56,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       id: p.id,
       name: p.name,
       coins: p.coins,
+      isBot: !!p.isBot,
       alive: g.phase.type === "lobby" ? true : isAlive(p),
       cards: p.cards.map((c) => ({
         // Everyone sees all cards once the game is over.

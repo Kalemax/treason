@@ -969,3 +969,8 @@ button.seat {
     opacity: 0;
   }
 }
+
+.badge.bot {
+  color: #8fd3e6;
+  border-color: #3c7484;
+}

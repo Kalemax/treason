@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CardArt, CardBack, RoleIcon } from "./CardArt";
 import { clearSeat, fetchView, joinGameReq, loadSeat, saveSeat, sendMove, type Seat } from "@/lib/client";
 import type { Act, Flash, Move } from "@/lib/engine";
-import { ACTIONS, ALL_ROLES, MUST_COUP_AT, ROLES, type ActionType, type Role } from "@/lib/roles";
+import { ACTIONS, ALL_ROLES, MAX_PLAYERS, MUST_COUP_AT, ROLES, type ActionType, type Role } from "@/lib/roles";
 import type { GameView, PublicCard, PublicPlayer } from "@/lib/view";
 
 const POLL_MS = 1200;
@@ -373,6 +373,7 @@ function Lobby({
           <li key={p.id}>
             <span>
               {p.name}
+              {p.isBot && <span className="badge bot">bot</span>}
               {p.id === view.hostId && <span className="badge">host</span>}
               {p.id === view.youId && <span className="badge you">you</span>}
               {p.id === view.lastWinnerId && <span className="badge gold">last winner</span>}
@@ -385,6 +386,11 @@ function Lobby({
           </li>
         ))}
       </ul>
+      {isHost && (
+        <button className="btn" disabled={busy || view.players.length >= MAX_PLAYERS} onClick={() => send({ type: "addBot" })}>
+          + Add bot
+        </button>
+      )}
       {isHost ? (
         <button className="btn primary" disabled={busy || view.players.length < 2} onClick={() => send({ type: "start" })}>
           {view.players.length < 2 ? "Waiting for players…" : "Start game"}
@@ -518,6 +524,7 @@ function PlayerSeat({
     <>
       <div className="seat-head">
         <strong>{p.name}</strong>
+        {p.isBot && <span className="badge bot">bot</span>}
         {isHost && <span className="badge">host</span>}
         {waiting && <span className="badge pulse">deciding</span>}
         {!p.alive && <span className="badge danger">exiled</span>}

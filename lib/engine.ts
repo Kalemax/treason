@@ -24,6 +24,7 @@ export interface Player {
   coins: number;
   cards: Card[];
   joinedAt?: number;
+  isBot?: boolean;
 }
 
 /** A card shown publicly to prove a claim, before it is shuffled back into the Court. */
@@ -88,12 +89,15 @@ export interface Game {
   /** When the current lobby opened (creation or rematch); grace period for presence. */
   lobbySince?: number;
   flash?: Flash | null;
+  /** When waiting bots should next act (set on save; see lib/bots.ts). */
+  botDueAt?: number | null;
 }
 
 export type Move =
   | { type: "start" }
   | { type: "leave" }
   | { type: "kick"; playerId: string }
+  | { type: "addBot" }
   | { type: "rematch" }
   | { type: "action"; action: ActionType; targetId?: string }
   | { type: "pass" }
@@ -187,9 +191,24 @@ export function removeFromLobby(g: Game, playerId: string, how: string): void {
   g.players = g.players.filter((x) => x.id !== playerId);
   log(g, `${p.name} ${how}.`);
   if (g.hostId === playerId && g.players.length > 0) {
-    g.hostId = g.players[0].id;
-    log(g, `${g.players[0].name} is now the host.`);
+    const next = g.players.find((x) => !x.isBot) ?? g.players[0];
+    g.hostId = next.id;
+    log(g, `${next.name} is now the host.`);
   }
+}
+
+const BOT_NAMES = ["Ada", "Bishop", "Cobalt", "Dex", "Echo", "Ferro", "Gizmo", "Hex", "Ion", "Jinx"];
+
+export function addBot(g: Game): Player {
+  if (g.phase.type !== "lobby") throw new GameError("Bots can only be added in the lobby");
+  if (g.players.length >= MAX_PLAYERS) throw new GameError(`Games are limited to ${MAX_PLAYERS} players`);
+  const taken = new Set(g.players.map((p) => p.name.toLowerCase()));
+  const base = BOT_NAMES.find((n) => !taken.has(`${n} bot`.toLowerCase())) ?? `Bot${g.players.length + 1}`;
+  const p = newPlayer(`${base} Bot`);
+  p.isBot = true;
+  g.players.push(p);
+  log(g, `${p.name} joined.`);
+  return p;
 }
 
 /** Lobby players who haven't polled for this long are dropped (closed tab, lost connection). */
@@ -199,6 +218,7 @@ export const LOBBY_IDLE_MS = 30_000;
 export function idleLobbyPlayers(g: Game, lastSeen: Record<string, number>, now = Date.now()): string[] {
   if (g.phase.type !== "lobby") return [];
   return g.players
+    .filter((p) => !p.isBot)
     .filter((p) => now - Math.max(lastSeen[p.token] ?? 0, p.joinedAt ?? 0, g.lobbySince ?? 0) > LOBBY_IDLE_MS)
     .map((p) => p.id);
 }
@@ -259,6 +279,12 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       if (playerId !== g.hostId) throw new GameError("Only the host can kick players");
       if (move.playerId === playerId) throw new GameError("You can't kick yourself");
       removeFromLobby(g, move.playerId, "was kicked by the host");
+      return;
+
+    case "addBot":
+      if (phase.type !== "lobby") throw new GameError("Bots can only be added in the lobby");
+      if (playerId !== g.hostId) throw new GameError("Only the host can add bots");
+      addBot(g);
       return;
 
     case "rematch":
