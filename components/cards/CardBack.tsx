@@ -10,6 +10,8 @@ const LACQUER = "#12060b";
 const LACQUER_HI = "#2a0d19";
 const WINE = "#3f1526"; // --room
 const RUBY = "#c0263a";
+const STEEL_LO = "#77716b";
+const STEEL_EDGE = "#3b3632";
 const RUBY_HI = "#ff8a8a";
 
 /** One crown pierced by a dagger, drawn for the top half. The bottom half is this rotated 180deg. */
@@ -35,8 +37,12 @@ function CrownAndDagger({ p }: { p: string }) {
       {/* the dagger, driven down-right through the crown */}
       <g transform="translate(80 62) rotate(-30)">
         {/* blade */}
-        <path d="M-5.5 4 L5.5 4 L4.4 46 L0 60 L-4.4 46 Z" fill={steel} stroke={GOLD_DEEP} strokeWidth="1.2" strokeLinejoin="round" />
-        <path d="M0 7 L0 50" stroke="#fffaf0" strokeWidth="1" opacity="0.7" />
+        {/* blade: tapers to a point that comes out past the crown band */}
+        <path d="M0 4 L-6 4 L-5 58 L0 83 Z" fill={steel} />
+        <path d="M0 4 L6 4 L5 58 L0 83 Z" fill={STEEL_LO} />
+        <path d="M-6 4 L-5 58 L0 83 L5 58 L6 4 Z" fill="none" stroke={STEEL_EDGE} strokeWidth="1.1" strokeLinejoin="miter" />
+        <path d="M-4.7 7 L-3.9 58 L-0.5 76" fill="none" stroke="#ffffff" strokeWidth="0.9" opacity="0.9" />
+        <path d="M0 6 L0 60" stroke={STEEL_EDGE} strokeWidth="0.8" opacity="0.8" />
         {/* grip */}
         <rect x="-3.2" y="-19" width="6.4" height="17" rx="1.6" fill={LACQUER} stroke={GOLD} strokeWidth="1" />
         <path d="M-3 -15 L3 -13 M-3 -10 L3 -8 M-3 -5 L3 -3" stroke={GOLD} strokeWidth="0.9" />
@@ -98,9 +104,8 @@ export function CardBack() {
           <stop offset="1" stopColor={GOLD_HI} />
         </linearGradient>
         <linearGradient id={`${p}steel`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#8d8a86" />
-          <stop offset="0.5" stopColor="#f4efe6" />
-          <stop offset="1" stopColor="#7d7873" />
+          <stop offset="0" stopColor="#f7f3ec" />
+          <stop offset="1" stopColor="#c9c3ba" />
         </linearGradient>
         <radialGradient id={`${p}ruby`} cx="0.35" cy="0.35" r="0.75">
           <stop offset="0" stopColor={RUBY_HI} />
@@ -177,9 +182,9 @@ export function CardBack() {
           <CrownAndDagger p={p} />
         </g>
         {/* centre rosette between the two crowns */}
-        <path d="M58 140 Q78 133 92 140 Q78 147 58 140 Z M142 140 Q122 133 108 140 Q122 147 142 140 Z" fill={`url(#${p}brass)`} stroke={GOLD_DEEP} strokeWidth="0.8" />
-        <circle cx="55" cy="140" r="2.2" fill={GOLD} />
-        <circle cx="145" cy="140" r="2.2" fill={GOLD} />
+        <path d="M56 140 Q66 135 76 140 Q66 145 56 140 Z M144 140 Q134 135 124 140 Q134 145 144 140 Z" fill={`url(#${p}brass)`} stroke={GOLD_DEEP} strokeWidth="0.8" />
+        <circle cx="52" cy="140" r="2.2" fill={GOLD} />
+        <circle cx="148" cy="140" r="2.2" fill={GOLD} />
         <path d="M100 127 L110 140 L100 153 L90 140 Z" fill={`url(#${p}brass)`} stroke={GOLD_DEEP} strokeWidth="1.2" />
         <circle cx="100" cy="140" r="4.4" fill={`url(#${p}ruby)`} stroke={GOLD_DEEP} strokeWidth="0.6" />
       </g>
