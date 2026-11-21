@@ -1,17 +1,69 @@
 "use client";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { CardBack, CardFace } from "@/components/cards";
 import type { Flash } from "@/lib/engine";
 import { ROLES } from "@/lib/roles";
+import { play } from "@/lib/sfx";
 import type { GameView } from "@/lib/view";
+
+/** Who challenged the claim, read from the latest "X challenges Y's Role." log line. */
+function challengerOf(view: GameView, defender: string, role: string): string | null {
+  if (view.phase.type === "loseInfluence") {
+    const id = view.phase.playerId;
+    const p = view.players.find((x) => x.id === id);
+    if (p) return p.id === view.youId ? "You" : p.name;
+  }
+  const suffix = ` challenges ${defender}'s ${role}.`;
+  for (let i = view.log.length - 1; i >= 0; i--) {
+    const t = view.log[i].text;
+    if (t.endsWith(suffix)) {
+      const name = t.slice(0, -suffix.length);
+      const me = view.players.find((p) => p.id === view.youId);
+      return me && me.name === name ? "You" : name;
+    }
+  }
+  return null;
+}
 
 /** Full-screen moment when a player flips a card to prove a challenged claim. */
 export function FlashReveal({ flash, view, onClose }: { flash: Flash; view: GameView; onClose: () => void }) {
   const name = view.players.find((p) => p.id === flash.playerId)?.name ?? "?";
   const mine = flash.playerId === view.youId;
+  const role = ROLES[flash.role];
+  const challenger = challengerOf(view, name, role.name);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    play("reveal");
+    btnRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // Play once per reveal; onClose identity may change between renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flash.id]);
+
+  const consequence = challenger
+    ? `${challenger} ${challenger === "You" ? "lose" : "loses"} the challenge and an influence.`
+    : "The challenger loses an influence.";
+
   return (
-    <div className="modal-backdrop flash" onClick={onClose}>
+    <div
+      className="modal-backdrop flash"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${mine ? "You reveal" : `${name} reveals`} ${role.name}`}
+      style={{ ["--role"]: role.color, ["--role-accent"]: role.accent } as CSSProperties}
+    >
+      <div className="flash-rays" aria-hidden="true" />
+      <div className="flash-burst" aria-hidden="true" />
       <div className="flash-body">
+        <p className="flash-eyebrow">The claim holds</p>
         <div className="flip-card">
+          <div className="flip-glow" aria-hidden="true" />
           <div className="flip-inner">
             <div className="flip-face flip-back">
               <CardBack />
@@ -20,13 +72,18 @@ export function FlashReveal({ flash, view, onClose }: { flash: Flash; view: Game
               <CardFace role={flash.role} />
             </div>
           </div>
+          <div className="flip-sheen" aria-hidden="true" />
         </div>
         <h3>
-          {mine ? "You reveal" : `${name} reveals`} {ROLES[flash.role].name}!
+          {mine ? "You reveal" : `${name} reveals`} <span className="flash-role">{role.name}</span>!
         </h3>
-        <p className="muted small">
-          Challenge won. The card is shuffled back into the Court and {mine ? "you draw" : "they draw"} a replacement.
+        <p className="flash-consequence">{consequence}</p>
+        <p className="flash-aside">
+          The {role.name} returns to the Court and {mine ? "you draw" : `${name} draws`} a new card.
         </p>
+        <button ref={btnRef} type="button" className="btn ghost tiny flash-continue" onClick={onClose}>
+          Continue
+        </button>
       </div>
     </div>
   );
