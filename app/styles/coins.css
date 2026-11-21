@@ -1,22 +1,257 @@
 /* =====================================================================
-   COINS — the coin itself and a player's coin count / stack.
+   COINS: the coin itself (.coin), a side-on pile (.coin-stack) and a
+   player's treasury (.coins) with its change animation and the Coup
+   thresholds (7+ armed, 10+ must coup).
    ===================================================================== */
 
-.coins {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 700;
-  color: var(--gold-2);
-  font-variant-numeric: tabular-nums;
-}
+/* ---------- a single coin ---------- */
 
 .coin {
   display: inline-block;
   flex: none;
   width: 1em;
   height: 1em;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ffe7a3, var(--gold) 55%, var(--gold-3));
-  box-shadow: 0 0 0 1px #6b4c12;
+  vertical-align: -0.15em;
+  line-height: 0;
+  /* Lets the coin's own artwork respond to the size it is drawn at. */
+  container-type: size;
+}
+
+.coin svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Small coins: drop reeding, beading and emboss; the crown becomes a bold dark stamp. */
+.coin-simple .coin-fine {
+  display: none;
+}
+
+.coin-simple .coin-device {
+  fill: color-mix(in srgb, var(--gold-3) 80%, black);
+  opacity: 0.85;
+}
+
+@container (max-width: 25px) {
+  .coin-auto .coin-fine {
+    display: none;
+  }
+  .coin-auto .coin-device {
+    fill: color-mix(in srgb, var(--gold-3) 80%, black);
+    opacity: 0.85;
+  }
+}
+
+/* ---------- a player's treasury ---------- */
+
+.coins {
+  --coins-h: 26px;
+  --coins-num: 1.15rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(14, 4, 9, 0.42), rgba(14, 4, 9, 0.22));
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04);
+  color: var(--gold-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+  vertical-align: middle;
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+
+.coins-sm {
+  --coins-h: 22px;
+  --coins-num: 1.05rem;
+  padding-right: 0.5rem;
+}
+
+.coins-lg {
+  --coins-h: 38px;
+  --coins-num: 1.7rem;
+  gap: 0.4rem;
+  padding: 0.25rem 0.85rem 0.25rem 0.6rem;
+}
+
+.coin-stack {
+  display: block;
+  flex: none;
+  height: var(--coins-h);
+  width: calc(var(--coins-h) * var(--vb-w, 50) / 26);
+  overflow: visible;
+}
+
+.coins-n {
+  display: inline-block;
+  min-width: 1.1ch;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: var(--coins-num);
+  color: var(--gold-2);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* Empty purse: a worn ring on the cloth, and a muted zero. */
+.coin-stack-empty {
+  stroke: color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+.coins-zero .coins-n {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+/* 7+ coins: enough for a Coup. Warmer, a candle-glow behind the pile. */
+.coins-armed {
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.45),
+    0 0 10px color-mix(in srgb, var(--gold) 35%, transparent);
+}
+
+.coins-armed .coins-n,
+.coins-must .coins-n {
+  color: color-mix(in srgb, var(--gold-2) 70%, white);
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.6),
+    0 0 8px color-mix(in srgb, var(--gold) 80%, transparent);
+}
+
+/* 10+ coins: must launch a Coup. A slow brass ring breathes around the purse. */
+.coins-must {
+  border-color: var(--gold);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.45),
+    0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent),
+    0 0 12px color-mix(in srgb, var(--gold) 40%, transparent);
+  animation: coins-must 2.4s ease-in-out infinite;
+}
+
+@keyframes coins-must {
+  50% {
+    box-shadow:
+      inset 0 1px 3px rgba(0, 0, 0, 0.45),
+      0 0 0 3px color-mix(in srgb, var(--gold-2) 45%, transparent),
+      0 0 18px color-mix(in srgb, var(--gold) 55%, transparent);
+  }
+}
+
+/* ---------- change animation ---------- */
+
+.coins-n-up {
+  animation: coins-pop-up 0.55s var(--ease-spring);
+}
+
+.coins-n-down {
+  animation: coins-pop-down 0.55s var(--ease-out);
+}
+
+@keyframes coins-pop-up {
+  0% {
+    transform: translateY(0.35em) scale(0.7);
+    opacity: 0.2;
+  }
+  45% {
+    transform: translateY(-0.08em) scale(1.35);
+    opacity: 1;
+    color: white;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes coins-pop-down {
+  0% {
+    transform: translateY(-0.35em) scale(1.25);
+    color: #ff9a8f;
+  }
+  35% {
+    transform: translateX(-0.06em) scale(0.85);
+    color: #ff9a8f;
+  }
+  55% {
+    transform: translateX(0.06em);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* The floating "+3" / "-2". */
+.coins-delta {
+  position: absolute;
+  left: calc(100% - 0.7em);
+  top: -0.55em;
+  pointer-events: none;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: calc(var(--coins-num) * 0.8);
+  white-space: nowrap;
+  animation: coins-float 1.5s var(--ease-out) forwards;
+  z-index: 2;
+}
+
+.coins-delta.gain {
+  color: var(--gold-2);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7), 0 0 8px color-mix(in srgb, var(--gold) 90%, transparent);
+}
+
+.coins-delta.loss {
+  color: #ff8d83;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7), 0 0 8px color-mix(in srgb, var(--danger) 90%, transparent);
+}
+
+@keyframes coins-float {
+  0% {
+    transform: translateY(0.5em) scale(0.6);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-0.2em) scale(1.15);
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-1.5em);
+    opacity: 0;
+  }
+}
+
+/* Coins dropping onto the pile, and coins lifting off it. */
+.coin-in {
+  animation: coin-in 0.42s cubic-bezier(0.5, 0, 0.75, 0) backwards;
+}
+
+@keyframes coin-in {
+  0% {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+  70% {
+    transform: translateY(0.6px);
+    opacity: 1;
+  }
+  85% {
+    transform: translateY(-1px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.coin-out {
+  animation: coin-out 0.5s var(--ease-out) forwards;
+}
+
+@keyframes coin-out {
+  to {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
 }
