@@ -362,7 +362,7 @@ label {
 .game {
   max-width: 1440px;
   margin: 0 auto;
-  padding: 0 16px 2rem;
+  padding: 0 16px 1rem;
 }
 
 /* ---------- modals ---------- */

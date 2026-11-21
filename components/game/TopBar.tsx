@@ -28,18 +28,20 @@ export function TopBar({ view, inGame }: { view: GameView; inGame: boolean }) {
           Treason
         </Link>
       </div>
-      <div className="code-chip">
-        <span className="code-label">Code</span>
-        <strong aria-label={`Game code ${view.code.split("").join(" ")}`}>{view.code}</strong>
-        <button
-          className={`btn tiny copy-btn${copied ? " copied" : ""}`}
-          onClick={copy}
-          aria-label="Copy invite link"
-        >
-          {copied ? (
-            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-              <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+      {/* The lobby shows the code itself, large; the bar only carries it once the game is on. */}
+      {inGame ? (
+        <div className="code-chip">
+          <span className="code-label">Code</span>
+          <strong aria-label={`Game code ${view.code.split("").join(" ")}`}>{view.code}</strong>
+          <button
+            className={`btn tiny copy-btn${copied ? " copied" : ""}`}
+            onClick={copy}
+            aria-label="Copy invite link"
+          >
+            {copied ? (
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
           ) : (
             <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
               <rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -49,6 +51,9 @@ export function TopBar({ view, inGame }: { view: GameView; inGame: boolean }) {
           <span aria-live="polite">{copied ? "Copied" : "Invite"}</span>
         </button>
       </div>
+      ) : (
+        <span aria-hidden="true" />
+      )}
       <div className="topbar-right">
         {inGame && (
           <button className="btn tiny topbar-ref-btn" onClick={() => setRefOpen(true)}>

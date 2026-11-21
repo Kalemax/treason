@@ -70,7 +70,7 @@ function CopyButton({ label, getText }: { label: string; getText: () => string }
   return (
     <button
       type="button"
-      className={`btn copy-btn${done ? " done" : ""}`}
+      className={`btn lobby-copy-btn${done ? " done" : ""}`}
       onClick={async () => {
         if (await copyText(getText())) {
           setDone(true);
@@ -156,11 +156,11 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
       </header>
 
       <section className="lobby-table" aria-label="Players">
-        <ul className="seats">
+        <ul className="lobby-seats">
           {seats.map((p, i) =>
             p ? (
-              <li key={p.id} className={`seat filled${p.id === view.youId ? " me" : ""}`} style={{ ["--hue" as string]: hueOf(p.id) }}>
-                <span className="avatar" aria-hidden="true">
+              <li key={p.id} className={`lobby-seat filled${p.id === view.youId ? " me" : ""}`} style={{ ["--hue" as string]: hueOf(p.id) }}>
+                <span className="lobby-avatar" aria-hidden="true">
                   {p.isBot ? (
                     <svg viewBox="0 0 24 24">
                       <rect x="5" y="8" width="14" height="11" rx="3" />
@@ -170,10 +170,10 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
                     monogram(p.name)
                   )}
                 </span>
-                <span className="seat-name" title={p.name}>
+                <span className="lobby-seat-name" title={p.name}>
                   {p.name}
                 </span>
-                <span className="seat-badges">
+                <span className="lobby-seat-badges">
                   {p.id === view.hostId && <span className="badge gold">host</span>}
                   {p.isBot && <span className="badge bot">bot</span>}
                   {p.id === view.youId && <span className="badge you">you</span>}
@@ -181,7 +181,7 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
                 </span>
                 {isHost && p.id !== view.youId && (
                   <button
-                    className="btn tiny danger seat-kick"
+                    className="btn tiny danger lobby-seat-kick"
                     disabled={busy}
                     aria-label={`Kick ${p.name}`}
                     onClick={() => send({ type: "kick", playerId: p.id })}
@@ -191,16 +191,16 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
                 )}
               </li>
             ) : (
-              <li key={`open-${i}`} className="seat open">
-                <span className="avatar" aria-hidden="true">
+              <li key={`open-${i}`} className="lobby-seat open">
+                <span className="lobby-avatar" aria-hidden="true">
                   +
                 </span>
-                <span className="seat-name">Open seat</span>
+                <span className="lobby-seat-name">Open seat</span>
               </li>
             ),
           )}
         </ul>
-        <p className="seat-count muted small">
+        <p className="lobby-seat-count muted small">
           {n} of {MAX_PLAYERS} seats filled. 2 to {MAX_PLAYERS} players.
         </p>
       </section>
@@ -218,8 +218,8 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
             )}
           </>
         ) : (
-          <p className="waiting">
-            Waiting for the host to start<span className="dots" aria-hidden="true" />
+          <p className="lobby-waiting">
+            Waiting for the host to start<span className="lobby-dots" aria-hidden="true" />
           </p>
         )}
         <div className="btn-row">

@@ -6,7 +6,8 @@ export default function DevIndex() {
     <main style={{ padding: 24, maxWidth: 720, margin: "0 auto" }}>
       <h1>Treason UI previews</h1>
       <p>
-        <Link href="/dev/cards">Card and coin art gallery</Link>
+        <Link href="/dev/cards">Card and coin art gallery</Link> · <Link href="/dev/coins">Coin animations</Link> ·{" "}
+        <Link href="/dev/fx">Effects harness (herald, sound, reveal, celebration)</Link>
       </p>
       <h3>Table states</h3>
       <ul>

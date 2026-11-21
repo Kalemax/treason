@@ -1184,3 +1184,28 @@
     transform: scaleY(1);
   }
 }
+
+/* Narrow panels (phones): never cut an action's name off with an ellipsis. */
+@container prompt (max-width: 520px) {
+  .general-grid .action-label {
+    white-space: normal;
+    overflow: visible;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .character-grid .btn.action {
+    padding-inline: 0.4rem;
+    gap: 0.35rem;
+  }
+
+  .character-grid .role-avatar {
+    --av: 28px !important;
+  }
+
+  .character-grid .action-label {
+    font-size: 0.74rem;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}

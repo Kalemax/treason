@@ -95,11 +95,11 @@
   text-align: center;
 }
 
-.copy-btn {
+.lobby-copy-btn {
   min-width: 9.5rem;
 }
 
-.copy-btn.done {
+.lobby-copy-btn.done {
   border-color: var(--ok);
   color: var(--ok);
 }
@@ -117,7 +117,7 @@
     var(--shadow-2);
 }
 
-.seats {
+.lobby-seats {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -126,7 +126,7 @@
   gap: 0.7rem;
 }
 
-.seat {
+.lobby-seat {
   --hue: 20;
   position: relative;
   display: flex;
@@ -139,19 +139,19 @@
   text-align: center;
 }
 
-.seat.filled {
+.lobby-seat.filled {
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-1);
   animation: seat-in 0.4s var(--ease-spring) both;
 }
 
-.seat.filled.me {
+.lobby-seat.filled.me {
   border-color: var(--gold);
   box-shadow: var(--shadow-1), 0 0 0 1px var(--gold), 0 0 18px rgba(243, 213, 132, 0.22);
 }
 
-.seat.open {
+.lobby-seat.open {
   border: 2px dashed rgba(243, 213, 132, 0.35);
   background: rgba(0, 0, 0, 0.16);
   color: color-mix(in srgb, var(--text) 55%, transparent);
@@ -166,7 +166,7 @@
   }
 }
 
-.avatar {
+.lobby-avatar {
   width: 3rem;
   height: 3rem;
   border-radius: 50%;
@@ -182,7 +182,7 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-.avatar svg {
+.lobby-avatar svg {
   width: 1.6rem;
   height: 1.6rem;
   fill: none;
@@ -192,7 +192,7 @@
   stroke-linejoin: round;
 }
 
-.seat.open .avatar {
+.lobby-seat.open .lobby-avatar {
   background: transparent;
   border: 2px dashed rgba(243, 213, 132, 0.35);
   box-shadow: none;
@@ -201,7 +201,7 @@
   font-weight: 600;
 }
 
-.seat-name {
+.lobby-seat-name {
   max-width: 100%;
   font-weight: 600;
   font-size: 0.95rem;
@@ -214,13 +214,13 @@
   overflow: hidden;
 }
 
-.seat.open .seat-name {
+.lobby-seat.open .lobby-seat-name {
   font-weight: 400;
   font-size: 0.82rem;
   font-style: italic;
 }
 
-.seat-badges {
+.lobby-seat-badges {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -228,21 +228,21 @@
   min-height: 1.1rem;
 }
 
-.seat-badges .badge {
+.lobby-seat-badges .badge {
   margin-left: 0;
   font-size: 0.62rem;
   padding: 0.05rem 0.4rem;
 }
 
-.seat-kick {
+.lobby-seat-kick {
   margin-top: auto;
 }
 
-.seat.filled {
+.lobby-seat.filled {
   min-height: 8.6rem;
 }
 
-.seat-count {
+.lobby-seat-count {
   margin: 0.8rem 0 0;
   text-align: center;
   color: color-mix(in srgb, var(--text) 75%, transparent);
@@ -265,13 +265,13 @@
   margin: 0;
 }
 
-.waiting {
+.lobby-waiting {
   font-family: var(--font-display), serif;
   color: var(--gold-2);
   font-size: 1.1rem;
 }
 
-.dots::after {
+.lobby-dots::after {
   content: "";
   animation: dots 1.6s steps(4, end) infinite;
 }
@@ -293,7 +293,7 @@
 }
 
 @media (max-width: 520px) {
-  .seats {
+  .lobby-seats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .lobby-table {
