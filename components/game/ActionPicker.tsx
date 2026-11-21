@@ -1,28 +1,66 @@
 "use client";
-import { RoleIcon } from "@/components/cards";
-import { ACTIONS, MUST_COUP_AT, type ActionType } from "@/lib/roles";
+import { RoleAvatar } from "@/components/cards";
+import { Coin } from "@/components/Coins";
+import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { roleStyle, type Send } from "./shared";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
 
-function actionSub(a: ActionType): string {
+/** One short line on what the action does. The cost, if any, is shown separately. */
+function actionEffect(a: ActionType): string {
   switch (a) {
     case "income":
-      return "+1 coin";
+      return "Take 1 coin";
     case "foreignAid":
-      return "+2 coins · blockable";
+      return "Take 2 · blockable";
     case "coup":
-      return "pay 7 · unstoppable";
+      return "Unstoppable kill";
     case "tax":
-      return "Magnate · +3 coins";
+      return "Take 3 coins";
     case "assassinate":
-      return "Shade · pay 3";
+      return "Target loses a card";
     case "steal":
-      return "Corsair · take 2";
+      return "Take 2 from a player";
     case "exchange":
-      return "Envoy · swap cards";
+      return "Swap with the Court";
+  }
+}
+
+/** Simple inline icons for the three actions that need no character. */
+export function GeneralIcon({ action }: { action: ActionType }) {
+  switch (action) {
+    case "income":
+      return (
+        <svg viewBox="0 0 32 32" className="gen-icon" aria-hidden="true">
+          <circle cx="16" cy="16" r="11" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="1.6" />
+          <circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--gold-3)" strokeWidth="1.2" opacity="0.8" />
+          <path d="M16 11.5v9M13.6 13.4 16 11.5" stroke="var(--gold-3)" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+        </svg>
+      );
+    case "foreignAid":
+      return (
+        <svg viewBox="0 0 32 32" className="gen-icon" aria-hidden="true">
+          <circle cx="12" cy="13" r="8" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="1.5" />
+          <circle cx="20" cy="19" r="8" fill="var(--gold-2)" stroke="var(--gold-3)" strokeWidth="1.5" />
+          <circle cx="20" cy="19" r="5" fill="none" stroke="var(--gold-3)" strokeWidth="1.1" opacity="0.8" />
+          <path d="M27 5v4M25 7h4" stroke="var(--gold-2)" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+    case "coup":
+      return (
+        <svg viewBox="0 0 32 32" className="gen-icon" aria-hidden="true">
+          <path d="M4 24 5.5 12.5l5 5L15 9.5l4.5 8 5-5L26 24z" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="1.3" strokeLinejoin="round" />
+          <rect x="4" y="23" width="22" height="4" rx="1" fill="var(--gold-2)" stroke="var(--gold-3)" strokeWidth="1.1" />
+          <path d="M29 3 14.5 17.5" stroke="#eeeae2" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M11.5 14.5l6 6" stroke="var(--gold-3)" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M14.5 17.5 10 22" stroke="#5a3a1c" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="9.3" cy="22.7" r="1.9" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="0.8" />
+        </svg>
+      );
+    default:
+      return null;
   }
 }
 
@@ -45,6 +83,7 @@ export function ActionPicker({
 }) {
   const allowed = view.you?.actions ?? [];
   const mustCoup = me.coins >= MUST_COUP_AT;
+  const held = new Set(me.cards.filter((c) => !c.revealed && c.role).map((c) => c.role));
 
   const choose = (a: ActionType) => {
     if (ACTIONS[a].needsTarget) setTargeting(a);
@@ -52,50 +91,81 @@ export function ActionPicker({
   };
 
   if (targeting) {
+    const info = ACTIONS[targeting];
     return (
-      <div className="prompt">
-        <h3>{ACTIONS[targeting].label}: choose a target</h3>
-        <p className="hint">Click a highlighted player.</p>
-        <button className="btn ghost" onClick={() => setTargeting(null)}>
+      <div key="targeting" className="prompt prompt-targeting" style={info.claim ? roleStyle(info.claim) : undefined}>
+        <p className="prompt-eyebrow">Your turn</p>
+        <div className="target-head">
+          <span className="target-mark">{info.claim ? <RoleAvatar role={info.claim} size={52} /> : <GeneralIcon action={targeting} />}</span>
+          <div className="target-text">
+            <h3 className="prompt-title">
+              {info.label}: choose a target
+            </h3>
+            <p className="target-hint">
+              <svg viewBox="0 0 16 16" className="nudge-up" aria-hidden="true">
+                <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Tap a highlighted player above
+            </p>
+          </div>
+        </div>
+        <button className="btn ghost prompt-cancel" onClick={() => setTargeting(null)}>
           Cancel
         </button>
       </div>
     );
   }
 
-  const button = (a: ActionType) => {
+  const tile = (a: ActionType) => {
     const info = ACTIONS[a];
     const ok = allowed.includes(a);
-    let sub = actionSub(a);
-    if (!ok) sub = mustCoup ? `You must Coup` : `Need ${info.cost} coins`;
+    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${info.cost} coins`) : null;
+    const holds = info.claim ? held.has(info.claim) : false;
     return (
       <button
         key={a}
-        className={`btn action${info.claim ? " role" : " general"}${ok ? "" : " unavailable"}`}
+        className={`btn action${info.claim ? " role" : " general"}${a === "coup" ? " coup" : ""}${ok ? "" : " unavailable"}${holds ? " held" : ""}`}
         style={info.claim ? roleStyle(info.claim) : undefined}
         disabled={busy || !ok}
         onClick={() => choose(a)}
+        title={holds ? `You hold ${ROLES[info.claim!].name}` : undefined}
+        aria-label={`${info.label}${info.claim ? ` (claim ${ROLES[info.claim].name}${holds ? ", in your hand" : ""})` : ""}${reason ? `: ${reason}` : ""}`}
       >
-        <span className="action-label">
-          {info.claim && <RoleIcon role={info.claim} />}
-          {info.label}
+        <span className="action-mark">
+          {info.claim ? <RoleAvatar role={info.claim} size={32} /> : <GeneralIcon action={a} />}
+          {holds && <span className="held-pip" aria-hidden="true" />}
         </span>
-        <span className="action-sub">{sub}</span>
+        <span className="action-text">
+          <span className="action-label">{info.label}</span>
+          {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+        </span>
+        {info.cost > 0 && (
+          <span className="action-cost" title={`Costs ${info.cost} coins`}>
+            <Coin size={11} />
+            {info.cost}
+          </span>
+        )}
       </button>
     );
   };
 
   return (
-    <div className="prompt">
-      <h3>Your turn: choose an action</h3>
-      {mustCoup && <p className="hint">You have {MUST_COUP_AT}+ coins and must launch a Coup.</p>}
+    <div key="pick" className="prompt prompt-turn">
+      <p className="prompt-eyebrow">Your turn</p>
+      {mustCoup ? (
+        <p className="prompt-alert">
+          {MUST_COUP_AT}+ coins: you must launch a Coup
+        </p>
+      ) : (
+        <h3 className="prompt-title">Choose your move</h3>
+      )}
       <div className="action-section">
-        <h4>General actions</h4>
-        <div className="action-grid">{GENERAL_ACTIONS.map(button)}</div>
-      </div>
-      <div className="action-section">
-        <h4>Character actions</h4>
-        <div className="action-grid">{CHARACTER_ACTIONS.map(button)}</div>
+        <div className="action-grid general-grid">{GENERAL_ACTIONS.map(tile)}</div>
+        <div className="action-divider" aria-hidden="true">
+          <span>claim a character</span>
+        </div>
+        <div className="action-grid character-grid">{CHARACTER_ACTIONS.map(tile)}</div>
       </div>
     </div>
   );
