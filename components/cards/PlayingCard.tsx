@@ -18,6 +18,17 @@ export interface PlayingCardProps {
   className?: string;
 }
 
+/** Wax seal with a check mark, pinned to the corner of a selected card. */
+function SelectedSeal() {
+  return (
+    <span className="pcard-seal" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <path d="M6 12.5 L10.2 16.6 L18.2 7.6" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
 /**
  * One card on the table, face up or face down, in any state. This is what layouts should
  * render; CardFace / CardBack are the raw artwork for special cases (fans, flips).
@@ -25,16 +36,21 @@ export interface PlayingCardProps {
 export function PlayingCard({ role, size = "md", lost = false, onPick, selected = false, disabled = false, className }: PlayingCardProps) {
   const pickable = !!onPick && !disabled;
   const cls = `pcard pcard-${size}${lost ? " lost" : ""}${pickable ? " pickable" : ""}${selected ? " selected" : ""}${className ? ` ${className}` : ""}`;
-  const title = role ? `${ROLES[role].name}${lost ? " (lost)" : ""}` : "Face down";
+  const title = role ? `${ROLES[role].name}${lost ? " (lost)" : ""}${selected ? " (selected)" : ""}` : "Face down";
   const inner = (
     <>
       {role ? <CardFace role={role} dim={lost} /> : <CardBack />}
-      {lost && <span className="lost-tag">Lost</span>}
+      {lost && (
+        <span className="lost-tag">
+          <span>Lost</span>
+        </span>
+      )}
+      {selected && <SelectedSeal />}
     </>
   );
   if (onPick)
     return (
-      <button type="button" className={cls} disabled={disabled} onClick={onPick} title={title}>
+      <button type="button" className={cls} disabled={disabled} onClick={onPick} title={title} aria-pressed={selected}>
         {inner}
       </button>
     );
