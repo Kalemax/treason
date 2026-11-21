@@ -1,103 +1,1186 @@
 /* =====================================================================
    PROMPT — the centre panel that says what is happening and what you can
    do about it: action picker, challenge / block / allow, exchange, winner.
+
+   The panel is a velvet plaque with a brass frame. Each state tints it
+   through --prompt-glow (and --role / --role-accent when a character is
+   involved). The panel queries its own width (container "prompt") so it
+   lays out the same wherever the table puts it.
    ===================================================================== */
 
 .prompt {
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-2);
-  padding: 1rem 1.1rem;
-  text-align: center;
+  --prompt-glow: var(--gold);
+  position: relative;
+  container: prompt / inline-size;
+  min-height: 13.5rem;
+  padding: 1.05rem 1.1rem 1.1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
   align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  text-align: center;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--prompt-glow) 20%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--panel-2), var(--panel) 70%, color-mix(in srgb, var(--panel) 80%, black));
+  box-shadow:
+    var(--shadow-2),
+    0 0 0 4px color-mix(in srgb, var(--wood-lo) 70%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--gold) 35%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 3px color-mix(in srgb, var(--panel) 85%, transparent),
+    inset 0 0 0 4px color-mix(in srgb, var(--gold) 16%, transparent);
+  animation: prompt-in 0.32s var(--ease-out);
 }
 
-.prompt h3 {
-  margin: 0;
-  font-size: 1.1rem;
+@media (max-width: 480px) {
+  .prompt {
+    padding: 0.9rem 0.7rem 0.95rem;
+  }
+}
+
+@keyframes prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
 }
 
 .prompt p {
   margin: 0;
 }
 
-.prompt.winner h3 {
-  font-size: 1.8rem;
+.prompt h3 {
+  margin: 0;
+}
+
+.prompt-title {
+  font-size: 1.15rem;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+/* Small caps label flanked by brass rules: "— YOUR TURN —". */
+.prompt-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display), serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
   color: var(--gold-2);
+}
+
+.prompt-eyebrow::before,
+.prompt-eyebrow::after {
+  content: "";
+  width: 2.2rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold));
+}
+
+.prompt-eyebrow::after {
+  transform: scaleX(-1);
+}
+
+.prompt-eyebrow.left::before {
+  display: none;
+}
+
+.prompt-eyebrow.left::after {
+  flex: 1;
+  max-width: 3rem;
+}
+
+.prompt-alert {
+  font-family: var(--font-display), serif;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: #ffb3a8;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--danger) 60%, transparent);
 }
 
 .hint {
   color: var(--gold-2);
 }
 
-.action-section {
-  width: 100%;
-  text-align: left;
+.is-you {
+  color: var(--gold-2);
+  font-weight: 700;
 }
 
-.action-section h4 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+/* Thinking dots */
+.dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+  vertical-align: middle;
+}
+
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold-2);
+  animation: dot 1.2s ease-in-out infinite;
+}
+
+.dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes dot {
+  0%,
+  70%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.wait-line {
   color: var(--muted);
-  margin: 0 0 0.4rem;
+  font-size: 0.92rem;
+}
+
+/* =====================================================================
+   YOUR TURN — the action picker
+   ===================================================================== */
+
+.prompt-turn {
+  gap: 0.45rem;
+  padding-top: 0.85rem;
+}
+
+.action-section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
 }
 
 .action-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 0.5rem;
+  gap: 0.45rem;
   width: 100%;
 }
 
+.general-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.character-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.action-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--muted) 85%, transparent);
+}
+
+.action-divider::before,
+.action-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+}
+
+/* A move tile. Overrides the .btn defaults to a left-aligned tile layout. */
 .btn.action {
+  position: relative;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  padding: 0.5rem 0.6rem;
+  min-height: 3.6rem;
+  text-align: left;
+  border-radius: 11px;
+  font-weight: 600;
+}
+
+.action-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.action-text {
+  display: flex;
   flex-direction: column;
-  gap: 0.1rem;
-  padding: 0.6rem 0.5rem;
+  min-width: 0;
+  line-height: 1.15;
 }
 
 .action-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 600;
+  font-family: var(--font-display), serif;
+  font-weight: 700;
+  font-size: 0.98rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.action-claim {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--role-accent) 85%, white);
+  margin-top: 1px;
 }
 
 .action-sub {
   font-size: 0.72rem;
-  font-weight: 400;
+  font-weight: 500;
   color: var(--muted);
+  margin-top: 2px;
+}
+
+.character-grid .btn.action {
+  gap: 0.45rem;
+  padding: 0.5rem 0.5rem;
+}
+
+.character-grid .action-label {
+  font-size: 0.86rem;
+  letter-spacing: 0;
 }
 
 .btn.role .action-sub {
-  color: color-mix(in srgb, var(--role-accent) 70%, white);
+  color: color-mix(in srgb, var(--role-accent) 30%, white);
+  opacity: 0.85;
 }
 
+/* Cost chip, hung on the tile's top edge. */
+.action-cost {
+  position: absolute;
+  top: -7px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px 1px 3px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--gold-2);
+  background: linear-gradient(180deg, #2a0f1a, #14060c);
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  line-height: 1.25;
+}
+
+/* A quiet mark on the avatar: you really hold this character (no mark = a bluff). */
+.held-pip {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--gold-2);
+  border: 1.5px solid color-mix(in srgb, var(--role) 70%, black);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.held-pip::after {
+  content: "";
+  position: absolute;
+  left: 3.2px;
+  top: 1.2px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--ink);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+
+/* Character tiles: rich role gradient with a soft accent sheen. */
+.btn.action.role {
+  background:
+    radial-gradient(90% 120% at 0% 50%, color-mix(in srgb, var(--role-accent) 22%, transparent), transparent 60%),
+    linear-gradient(160deg, color-mix(in srgb, var(--role) 80%, white 12%), var(--role) 50%, color-mix(in srgb, var(--role) 55%, black));
+  border-color: color-mix(in srgb, var(--role-accent) 55%, transparent);
+}
+
+.btn.action.role .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+/* General tiles: brass-edged velvet with coin icons. */
+.btn.action.general {
+  background:
+    radial-gradient(80% 120% at 0% 50%, rgba(243, 213, 132, 0.12), transparent 60%),
+    linear-gradient(180deg, var(--panel-3), var(--panel-2));
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+.btn.action.general.coup:not(.unavailable) {
+  background:
+    radial-gradient(80% 120% at 0% 50%, color-mix(in srgb, var(--danger) 30%, transparent), transparent 60%),
+    linear-gradient(180deg, #7a2230, var(--danger-deep));
+  border-color: color-mix(in srgb, var(--danger) 80%, var(--gold));
+}
+
+.gen-icon {
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+}
+
+.btn.action:hover:not(:disabled) .action-mark {
+  transform: scale(1.08) rotate(-4deg);
+}
+
+.action-mark {
+  position: relative;
+  transition: transform 0.2s var(--ease-spring);
+}
+
+/* Unavailable: flattened, dashed, reason in place of the effect. */
 .btn.action.unavailable,
 .btn.action.unavailable:disabled {
-  background: rgba(20, 7, 13, 0.4);
-  border: 1px dashed rgba(243, 213, 132, 0.18);
-  color: #8d7780;
-  filter: grayscale(1);
-  opacity: 0.6;
+  background: rgba(20, 7, 13, 0.45);
+  border: 1px dashed rgba(243, 213, 132, 0.2);
+  color: #a08c94;
   box-shadow: none;
+  opacity: 1;
 }
 
-.btn.action.unavailable .action-sub {
-  color: #8d7780;
+.btn.action.unavailable .action-mark,
+.btn.action.unavailable .action-label,
+.btn.action.unavailable .action-claim,
+.btn.action.unavailable .action-cost,
+.btn.action.unavailable .held-pip {
+  filter: grayscale(1);
+  opacity: 0.45;
 }
 
-.btn.action.unavailable .role-icon {
-  opacity: 0.35;
+.btn.action.unavailable .action-sub.reason {
+  color: #ff9c90;
+  opacity: 1;
+  font-weight: 600;
 }
 
-.exchange-cards {
+/* Must coup: every other tile recedes, Coup glows. */
+.btn.action.coup:not(:disabled) {
+  animation: none;
+}
+
+.prompt-turn:has(.prompt-alert) .btn.action.coup:not(:disabled) {
+  animation: coup-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes coup-glow {
+  50% {
+    box-shadow: 0 0 0 2px var(--danger), 0 0 22px color-mix(in srgb, var(--danger) 70%, transparent);
+  }
+}
+
+/* Narrow panel (phone): character tiles go two by two, general tiles stack their icon. */
+@container prompt (max-width: 520px) {
+  .character-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .general-grid .btn.action {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: 0.15rem;
+    padding: 0.45rem 0.3rem 0.4rem;
+  }
+
+  .general-grid .action-text {
+    align-items: center;
+  }
+
+  .general-grid .gen-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .general-grid .action-sub {
+    font-size: 0.66rem;
+  }
+
+  .action-label,
+  .character-grid .action-label {
+    font-size: 0.84rem;
+    letter-spacing: 0;
+  }
+
+  .general-grid .action-label {
+    font-size: 0.8rem;
+    letter-spacing: 0;
+    max-width: 100%;
+  }
+
+  .general-grid .action-text {
+    max-width: 100%;
+  }
+}
+
+/* ---------- targeting ---------- */
+
+.prompt-targeting {
+  --prompt-glow: var(--role-accent, var(--gold));
+  gap: 0.8rem;
+}
+
+.target-head {
   display: flex;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 0.9rem;
+  text-align: left;
+}
+
+.target-mark {
+  display: grid;
+  place-items: center;
+}
+
+.target-mark .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent), 0 0 18px color-mix(in srgb, var(--role-accent) 55%, transparent);
+}
+
+.target-mark .gen-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.target-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.25rem !important;
+  color: var(--gold-2);
+  font-weight: 600;
+}
+
+.nudge-up,
+.nudge-down {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.nudge-up {
+  animation: nudge-up 1.1s ease-in-out infinite;
+}
+
+.nudge-down {
+  animation: nudge-down 1.1s ease-in-out infinite;
+}
+
+@keyframes nudge-up {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes nudge-down {
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+.prompt-cancel {
+  min-width: 8rem;
+}
+
+/* =====================================================================
+   A CLAIM ON THE TABLE — respond to an action or a block
+   ===================================================================== */
+
+.prompt-claim {
+  --prompt-glow: var(--role-accent, var(--gold));
+  gap: 0.65rem;
+}
+
+.prompt-claim.is-target {
+  --prompt-glow: var(--danger);
+}
+
+.claim-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  width: 100%;
+}
+
+.claim-art {
+  flex: none;
+  position: relative;
+  --card-md: 84px;
+  transform: rotate(-4deg);
+  animation: claim-deal 0.5s var(--ease-spring);
+}
+
+.claim-art::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--role-accent, var(--gold)) 45%, transparent), transparent);
+  z-index: -1;
+  animation: claim-halo 2.4s ease-in-out infinite;
+}
+
+.claim-art .pcard {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes claim-deal {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) rotate(-14deg) scale(0.9);
+  }
+}
+
+@keyframes claim-halo {
+  50% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+}
+
+.claim-medal {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--panel-3), var(--panel));
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 20%, transparent), 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+
+.claim-medal .gen-icon {
+  width: 50px;
+  height: 50px;
+}
+
+.claim-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.claim-who {
+  font-size: 0.95rem;
+  color: var(--muted);
+  margin-top: 0.15rem !important;
+}
+
+.claim-who strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.claim-role {
+  font-family: var(--font-display), serif;
+  font-weight: 900;
+  font-size: 2rem;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--role-accent, var(--gold-2)) 75%, white);
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.55),
+    0 0 18px color-mix(in srgb, var(--role-accent, var(--gold)) 45%, transparent);
+}
+
+.claim-rest {
+  font-size: 0.98rem;
+  color: var(--text);
+}
+
+.claim-rest .pname {
+  font-weight: 700;
+}
+
+.claim-note {
+  font-size: 0.85rem;
+  color: var(--gold-2);
+}
+
+.claim-stakes {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.respond-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  width: 100%;
+}
+
+.respond-btn {
+  flex: 1 1 0;
+  min-width: 7.5rem;
+  max-width: 13rem;
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+.respond-btn.challenge {
+  font-family: var(--font-display), serif;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #c33b33, #8e2222 55%, var(--danger-deep));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(0, 0, 0, 0.4), 0 0 16px color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.respond-btn.block {
+  gap: 0.5rem;
+  font-family: var(--font-display), serif;
+  font-weight: 700;
+}
+
+.block-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+
+.respond-btn.block small {
+  font-family: var(--font-body), sans-serif;
+  font-weight: 500;
+  font-size: 0.78rem;
+  color: color-mix(in srgb, var(--role-accent) 40%, white);
+}
+
+.respond-btn.block .role-avatar {
+  box-shadow: 0 0 0 1.5px var(--role-accent), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.respond-btn.allow {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.btn-glyph {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+/* Who the table is waiting on. */
+.waiting-on {
+  display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  font-size: 0.78rem;
+}
+
+.waiting-label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-right: 0.1rem;
+}
+
+.waiting-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.12rem 0.55rem 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(10, 3, 7, 0.45);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.waiting-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-2);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.waiting-chip:nth-child(3) .waiting-pip {
+  animation-delay: 0.2s;
+}
+
+.waiting-chip:nth-child(4) .waiting-pip {
+  animation-delay: 0.4s;
+}
+
+.waiting-chip:nth-child(5) .waiting-pip {
+  animation-delay: 0.6s;
+}
+
+@container prompt (max-width: 520px) {
+  .claim-body {
+    gap: 0.8rem;
+  }
+
+  .claim-art {
+    --card-md: 72px;
+  }
+
+  .claim-medal {
+    width: 64px;
+    height: 64px;
+  }
+
+  .claim-medal .gen-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .claim-role {
+    font-size: 1.5rem;
+  }
+
+  .claim-rest,
+  .claim-who {
+    font-size: 0.88rem;
+  }
+
+  .respond-btn {
+    min-width: calc(50% - 0.25rem);
+    max-width: none;
+  }
+
+  .respond-btn.challenge {
+    flex-basis: 100%;
+  }
+}
+
+/* =====================================================================
+   CHALLENGE — a claim is being defended
+   ===================================================================== */
+
+.prompt-challenge {
+  --prompt-glow: var(--danger);
+  gap: 0.4rem;
+  border-color: color-mix(in srgb, var(--danger) 70%, var(--gold));
+  animation:
+    prompt-in 0.32s var(--ease-out),
+    challenge-shake 0.5s 0.3s ease-in-out;
+}
+
+@keyframes challenge-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.challenge-banner {
+  font-family: var(--font-display), serif;
+  font-weight: 900;
+  font-size: 1.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffd7c9;
+  text-shadow:
+    0 2px 0 var(--danger-deep),
+    0 0 22px color-mix(in srgb, var(--danger) 80%, transparent);
+  animation: challenge-slam 0.45s var(--ease-spring);
+}
+
+@keyframes challenge-slam {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.challenge-line {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.challenge-line .pname {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.challenge-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display), serif;
+  font-weight: 900;
+  font-size: 1.5rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--role-accent) 75%, white);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+
+.challenge-role .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent), 0 0 16px color-mix(in srgb, var(--role-accent) 50%, transparent);
+}
+
+/* "Look down at your hand." */
+.pick-below {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.3rem !important;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(216, 176, 79, 0.14);
+  border: 1px solid var(--gold);
+  color: var(--gold-2);
+  font-weight: 600;
+  font-size: 0.92rem;
+  box-shadow: 0 0 18px rgba(216, 176, 79, 0.25);
+}
+
+.pick-below strong {
+  color: #fff3cf;
+}
+
+/* =====================================================================
+   LOSE AN INFLUENCE
+   ===================================================================== */
+
+.prompt-lose {
+  --prompt-glow: var(--danger);
+}
+
+.prompt-lose.is-me {
+  border-color: color-mix(in srgb, var(--danger) 70%, var(--gold));
+}
+
+.prompt-lose.is-me .prompt-title {
+  font-size: 1.25rem;
+}
+
+/* =====================================================================
+   EXCHANGE
+   ===================================================================== */
+
+.prompt-exchange {
+  --prompt-glow: var(--role-accent);
+  gap: 0.5rem;
+  padding-top: 0.85rem;
+}
+
+.xc-groups {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1rem;
+  --xc-w: 84px;
+}
+
+.xc-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.5rem 0.45rem;
+  border-radius: 11px;
+  background: rgba(10, 3, 7, 0.3);
+  border: 1px solid var(--line);
+}
+
+.xc-group.drawn {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--role-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--role) 22%, transparent);
+}
+
+.xc-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.xc-group.drawn .xc-label {
+  color: color-mix(in srgb, var(--role-accent) 75%, white);
+}
+
+.xc-cards {
+  display: flex;
+  gap: 0.45rem;
+  padding-top: 6px;
+}
+
+.xc-slot {
+  position: relative;
+  width: var(--xc-w);
+  --card-md: var(--xc-w);
+  padding-bottom: 14px;
+  transition: opacity 0.2s;
+}
+
+.xc-slot.out {
+  opacity: 0.5;
+}
+
+.xc-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  transform: translateX(-50%);
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.xc-tag:empty {
+  display: none;
+}
+
+.xc-slot.on .xc-tag {
+  background: var(--gold);
+  color: #2a1b06;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.xc-slot.out .xc-tag {
+  background: rgba(10, 3, 7, 0.8);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.xc-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 0.35rem;
+}
+
+.xc-count {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(10, 3, 7, 0.4);
+  font-variant-numeric: tabular-nums;
+}
+
+.xc-count.done {
+  color: var(--gold-2);
+  border-color: var(--gold);
+}
+
+@container prompt (max-width: 520px) {
+  .xc-groups {
+    gap: 0.4rem;
+    --xc-w: 64px;
+  }
+
+  .xc-group {
+    padding: 0.3rem 0.3rem 0.4rem;
+  }
+
+  .xc-cards {
+    gap: 0.3rem;
+  }
+
+  .xc-label {
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+  }
+}
+
+/* Someone else is exchanging: two card backs shuffle around the Envoy. */
+.shuffle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  --card-sm: 44px;
+}
+
+.shuffle > .pcard:first-child {
+  animation: shuffle-l 1.8s ease-in-out infinite;
+}
+
+.shuffle > .pcard:last-child {
+  animation: shuffle-r 1.8s ease-in-out infinite;
+}
+
+.shuffle-mid .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent), 0 0 16px color-mix(in srgb, var(--role-accent) 45%, transparent);
+}
+
+@keyframes shuffle-l {
+  50% {
+    transform: translateX(10px) rotate(8deg);
+  }
+}
+
+@keyframes shuffle-r {
+  50% {
+    transform: translateX(-10px) rotate(-8deg);
+  }
+}
+
+/* =====================================================================
+   GAME OVER
+   ===================================================================== */
+
+.prompt.winner {
+  --prompt-glow: var(--gold-2);
+  gap: 0.35rem;
+  border-color: var(--gold);
+  background:
+    radial-gradient(90% 80% at 50% 0%, rgba(243, 213, 132, 0.28), transparent 70%),
+    linear-gradient(180deg, var(--panel-3), var(--panel) 75%);
+}
+
+.winner-crown {
+  width: 54px;
+  height: 34px;
+  filter: drop-shadow(0 0 12px rgba(243, 213, 132, 0.6)) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5));
+  animation: crown-drop 0.7s var(--ease-spring);
+}
+
+@keyframes crown-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) rotate(-12deg);
+  }
+}
+
+.winner-title {
+  font-family: var(--font-display), serif;
+  font-weight: 900;
+  font-size: 2.3rem;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #fff1bf 0%, var(--gold-2) 40%, var(--gold) 65%, #9c7220 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5));
+}
+
+.prompt.winner:not(.is-me) .winner-title {
+  font-size: 1.9rem;
+}
+
+.winner-cards {
+  display: flex;
+  gap: 0.4rem;
+  --card-sm: 46px;
+}
+
+.winner-again {
+  min-width: 11rem;
+  min-height: 2.8rem;
+  font-size: 1.05rem;
+  margin-top: 0.2rem;
+}
+
+@container prompt (max-width: 520px) {
+  .winner-title {
+    font-size: 1.8rem;
+  }
+}
+
+/* =====================================================================
+   WAITING ON ANOTHER PLAYER
+   ===================================================================== */
+
+.prompt-wait {
+  gap: 0.45rem;
+}
+
+.wait-title {
+  font-size: 1.45rem;
+}
+
+.hourglass {
+  width: 26px;
+  height: 34px;
+  filter: drop-shadow(0 0 10px rgba(243, 213, 132, 0.35));
+  animation: hourglass 3.2s var(--ease-out) infinite;
+}
+
+.hourglass .sand-top {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sand-top 3.2s linear infinite;
+}
+
+.hourglass .sand-bot {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sand-bot 3.2s linear infinite;
+}
+
+@keyframes hourglass {
+  0%,
+  85% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes sand-top {
+  0% {
+    transform: scaleY(1);
+  }
+  85%,
+  100% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes sand-bot {
+  0% {
+    transform: scaleY(0.15);
+  }
+  85%,
+  100% {
+    transform: scaleY(1);
+  }
 }
