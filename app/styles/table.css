@@ -1,147 +1,800 @@
 /* =====================================================================
-   TABLE — the in-game layout: opponents' seats, the centre of the table
-   (Court deck + prompt slot), your hand, and the sidebar.
+   TABLE — the in-game scene: a felt card table with a walnut rail, the
+   opponents seated around its far edge, the Court deck and prompt in the
+   middle, your hand at the near edge, and the reference chart beside it.
    ===================================================================== */
 
 .table-layout {
+  /* Card sizes for everything on the table. Cards read these; never style cards directly. */
+  --card-lg: clamp(128px, min(38vw, 18.5vh), 184px);
+  --card-sm: clamp(34px, min(3.6vw, 6.4vh), 54px);
+  --rail: clamp(10px, 1.6vw, 22px);
+  --table-radius: clamp(28px, 9vw, 150px);
+  /* Local colours, all derived from the theme tokens. */
+  --felt-glow: color-mix(in srgb, var(--gold-2) 22%, transparent);
+  --deck-edge: color-mix(in srgb, var(--parchment-2) 70%, var(--wood));
+  --deck-gap: color-mix(in srgb, var(--wood-lo) 80%, black);
+  --target: var(--danger);
+
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  grid-template-areas:
-    "opp side"
-    "center side"
-    "mine side";
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 25vw, 370px);
+  grid-template-areas: "table side";
+  gap: clamp(0.75rem, 1.4vw, 1.4rem);
   align-items: start;
 }
 
-.opponents {
-  grid-area: opp;
+/* ---------- the table: walnut rail, brass trim, felt ---------- */
+
+.table-rail {
+  grid-area: table;
+  position: relative;
+  padding: var(--rail);
+  border-radius: var(--table-radius);
+  background:
+    /* lamplight catching the top of the rail */
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--wood-hi) 70%, transparent), transparent 60%),
+    /* wood grain */
+    repeating-linear-gradient(
+      100deg,
+      transparent 0 7px,
+      color-mix(in srgb, var(--wood-lo) 35%, transparent) 7px 8px,
+      transparent 8px 19px,
+      color-mix(in srgb, var(--wood-hi) 20%, transparent) 19px 21px
+    ),
+    linear-gradient(180deg, var(--wood-hi), var(--wood) 45%, var(--wood-lo));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gold-3) 70%, black),
+    inset 0 2px 0 color-mix(in srgb, var(--wood-hi) 60%, white 10%),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.45),
+    0 30px 60px -10px rgba(0, 0, 0, 0.65),
+    0 10px 20px rgba(0, 0, 0, 0.35);
+  min-height: min(calc(100dvh - 134px), 1000px);
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+}
+
+.felt {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: calc(var(--table-radius) - var(--rail));
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.3rem, 1vh, 0.9rem);
+  padding: clamp(1.4rem, 3vh, 2rem) clamp(0.75rem, 3vw, 2.5rem) 0;
+  background:
+    /* candlelight pooling in the middle of the table */
+    radial-gradient(60% 50% at 50% 46%, var(--felt-glow), transparent 70%),
+    /* fine nap of the cloth */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    /* faint woven twill */
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.018) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 5px),
+    radial-gradient(120% 95% at 50% 45%, var(--felt-hi), var(--felt) 45%, var(--felt-lo) 100%);
+  box-shadow:
+    /* brass inlay where felt meets rail */
+    0 0 0 2px var(--gold-3),
+    0 0 0 3px color-mix(in srgb, var(--gold-2) 55%, transparent),
+    /* the rail's shadow falling onto the cloth */
+    inset 0 10px 24px rgba(0, 0, 0, 0.5),
+    inset 0 0 60px rgba(0, 0, 0, 0.35);
+}
+
+/* A thin stitched line inset from the edge, like the playing line on a card table. */
+.felt::before {
+  content: "";
+  position: absolute;
+  inset: clamp(8px, 1.4vw, 16px);
+  border-radius: calc(var(--table-radius) - var(--rail) - clamp(8px, 1.4vw, 16px));
+  border: 1px dashed color-mix(in srgb, var(--gold-2) 22%, transparent);
+  pointer-events: none;
+}
+
+/* ---------- opponents seated around the far edge ---------- */
+
+.opponents {
+  --n: 5;
+  position: relative;
+  z-index: 2;
+  display: flex;
   justify-content: center;
+  align-items: flex-start;
+  gap: clamp(0.4rem, 1.2vw, 1.1rem);
+  /* leave room for the outer seats sinking down the arc */
+  padding-bottom: calc((var(--n) - 1) * (var(--n) - 1) * 1.3px);
 }
 
 .seat {
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  /* distance from the middle of the row: -2..2 for five seats */
+  --d: calc(var(--i, 0) - (var(--n) - 1) / 2);
+  position: relative;
+  flex: 0 1 172px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.55rem 0.6rem;
+  border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 92%, transparent), color-mix(in srgb, var(--panel) 92%, transparent));
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 0.7rem 0.8rem;
-  min-width: 170px;
-  transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
-}
-
-button.seat {
-  font: inherit;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   color: inherit;
+  font: inherit;
+  text-align: center;
+  /* sit the row on an arc that follows the table's rounded far edge */
+  transform: translateY(calc(var(--d) * var(--d) * 5px)) rotate(calc(var(--d) * 2.4deg));
+  transition:
+    transform 0.25s var(--ease-out),
+    box-shadow 0.25s,
+    border-color 0.25s,
+    opacity 0.25s,
+    filter 0.25s;
+}
+
+.opponents[data-count="1"] .seat,
+.opponents[data-count="2"] .seat {
+  flex-basis: 220px;
+}
+
+.seat-markers {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -62%);
+  display: flex;
+  gap: 0.25rem;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.seat-marker {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  line-height: 1.2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.turn-marker {
+  background: linear-gradient(180deg, #f8e3a0, var(--gold) 60%, #b98a2c);
+  color: #2a1b06;
+  border: 1px solid #f8e3a0;
+}
+
+.turn-marker::before {
+  content: "\25B8\00a0";
+}
+
+.role-marker {
+  background: var(--panel-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+}
+
+.role-marker.role-targeted {
+  background: linear-gradient(180deg, #c0443b, var(--danger-deep));
+  border-color: var(--danger);
+  color: #fff1ec;
+}
+
+.role-marker.role-targeted::before {
+  content: "\2316\00a0";
+}
+
+.role-marker.role-blocking {
+  border-color: var(--ok);
+  color: color-mix(in srgb, var(--ok) 60%, white);
+}
+
+.role-marker.role-challenging {
+  border-color: var(--danger);
+  color: #ff8d83;
+}
+
+.role-marker.role-losing {
+  border-color: var(--danger);
+  color: #ff8d83;
+}
+
+.role-marker.role-winner {
+  background: linear-gradient(180deg, #f8e3a0, var(--gold) 60%, #b98a2c);
+  color: #2a1b06;
+  border-color: #f8e3a0;
+}
+
+.role-marker.role-winner::before {
+  content: "\265B\00a0";
+}
+
+.seat-plate {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.seat-avatar {
+  --seat-hue: 30;
+  flex: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: #fff8e8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle at 35% 30%, hsl(var(--seat-hue) 55% 56%), hsl(var(--seat-hue) 50% 30%) 70%, hsl(var(--seat-hue) 45% 18%));
+  box-shadow:
+    0 0 0 2px var(--gold-3),
+    0 0 0 3px color-mix(in srgb, var(--gold-2) 50%, transparent),
+    0 3px 6px rgba(0, 0, 0, 0.5);
+}
+
+.seat-id {
+  flex: 1;
+  min-width: 0;
   text-align: left;
-  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
-.seat.turn {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 1px var(--gold), 0 0 24px rgba(216, 176, 79, 0.3);
+.seat-name {
+  display: block;
+  font-family: var(--font-display), serif;
+  font-size: 0.95rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.seat.out {
-  opacity: 0.55;
+.seat-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.05rem;
+  flex-wrap: wrap;
 }
 
-.seat.targetable {
-  border-color: var(--gold-2);
-  box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(243, 213, 132, 0.35);
-  animation: target-glow 1.3s ease-in-out infinite;
+.seat-badges .badge {
+  margin-left: 0;
+  font-size: 0.58rem;
+  padding: 0.05rem 0.35rem;
 }
 
-.seat.targetable:hover {
-  transform: translateY(-3px);
-  filter: brightness(1.15);
+/* "deciding…" three bouncing dots */
+.seat-deciding {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: rgba(20, 7, 13, 0.5);
 }
 
-@keyframes target-glow {
-  50% {
-    box-shadow: 0 0 0 2px var(--gold-2), 0 0 32px rgba(243, 213, 132, 0.6);
+.seat-deciding i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold-2);
+  animation: seat-dot 1.1s ease-in-out infinite;
+}
+
+.seat-deciding i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.seat-deciding i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes seat-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
   }
 }
 
-.seat-head {
+.seat-hand {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.1rem;
-  margin-bottom: 0.3rem;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.opponents[data-count="6"],
+.opponents[data-count="7"] {
+  --card-sm: clamp(30px, min(2.8vw, 5.4vh), 44px);
 }
 
 .seat-cards {
   display: flex;
-  gap: 0.4rem;
-  margin-top: 0.5rem;
+  gap: 0.25rem;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.45));
 }
+
+/* --- seat states --- */
+
+.seat.turn {
+  z-index: 1;
+  border-color: var(--gold-2);
+  border-width: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-3) 80%, var(--gold-3)), var(--panel-2));
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 0 6px color-mix(in srgb, var(--gold) 22%, transparent),
+    0 0 40px color-mix(in srgb, var(--gold-2) 60%, transparent),
+    0 10px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* A pool of candlelight on the felt in front of whoever's turn it is. */
+.seat.turn::after {
+  content: "";
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  top: 20%;
+  height: 160%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--gold-2) 30%, transparent), transparent);
+  animation: my-turn-glow 2.6s ease-in-out infinite;
+}
+
+.seat.turn .turn-marker {
+  font-size: 0.7rem;
+  padding: 0.22rem 0.7rem;
+}
+
+.seat.turn .seat-avatar {
+  box-shadow:
+    0 0 0 2px var(--gold-2),
+    0 0 14px var(--gold),
+    0 3px 6px rgba(0, 0, 0, 0.5);
+}
+
+.seat.waiting:not(.turn) {
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+
+.seat.role-targeted {
+  border-color: var(--danger);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--danger) 80%, transparent),
+    0 0 24px color-mix(in srgb, var(--danger) 45%, transparent),
+    0 10px 20px rgba(0, 0, 0, 0.45);
+}
+
+.seat.role-winner {
+  border-color: var(--gold-2);
+  box-shadow: 0 0 0 2px var(--gold-2), 0 0 32px color-mix(in srgb, var(--gold-2) 60%, transparent);
+}
+
+.seat.out {
+  filter: grayscale(0.85) brightness(0.8);
+  opacity: 0.7;
+}
+
+.seat.out .seat-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--danger);
+  text-decoration-thickness: 2px;
+  color: var(--muted);
+}
+
+/* While you choose a target, everyone else fades back. */
+.opponents.targeting .seat:not(.targetable),
+.seat.dimmed {
+  opacity: 0.35;
+  filter: grayscale(0.7);
+}
+
+button.seat {
+  cursor: pointer;
+}
+
+.seat.targetable {
+  border-color: var(--gold-2);
+  animation: seat-target 1.25s ease-in-out infinite;
+}
+
+.seat.targetable:hover,
+.seat.targetable:focus-visible {
+  transform: translateY(calc(var(--d) * var(--d) * 5px - 6px)) rotate(calc(var(--d) * 2.4deg)) scale(1.04);
+  border-color: var(--danger);
+}
+
+.seat-target-cue {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translate(-50%, 55%);
+  padding: 0.18rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #c0443b, var(--danger-deep));
+  border: 1px solid var(--danger);
+  color: #fff1ec;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+
+.seat-target-cue::before {
+  content: "\2316\00a0";
+}
+
+@keyframes seat-target {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--gold), 0 0 16px color-mix(in srgb, var(--gold-2) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--gold-2), 0 0 34px color-mix(in srgb, var(--gold-2) 75%, transparent);
+  }
+}
+
+/* ---------- the middle of the table: Court deck, herald, prompt ---------- */
 
 .center {
-  grid-area: center;
+  position: relative;
+  z-index: 1;
+  flex: 1;
   display: flex;
-  gap: 1rem;
+  gap: clamp(0.75rem, 2vw, 1.75rem);
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
 }
 
-/* The herald slot (latest announcement) stacked above the prompt. */
 .center-stack {
-  flex: 1;
-  min-width: 260px;
+  flex: 1 1 auto;
+  min-width: 0;
   max-width: 680px;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 
+/* GameEffects portals one-line announcements in here; its space is always reserved. */
 .table-herald {
   min-height: 2rem;
+  width: 100%;
   display: grid;
   place-items: center;
   text-align: center;
 }
 
+.center-stack > .prompt {
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
 .court {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.55rem;
+  /* nudge left of the prompt's centre so the pair stays balanced */
+  margin-top: 1.5rem;
 }
 
 .court-deck {
-  width: 72px;
-  filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.6)) drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.35));
+  width: clamp(54px, 5.4vw, 84px);
+  border-radius: 5% / 3.6%;
+  /* lift the top card so the stack's edges show below-right of it */
+  transform: translateY(calc(var(--deck-lift, 0px) * -1)) rotate(-4deg);
+  box-shadow: var(--deck-shadow);
 }
+
+.court-empty {
+  aspect-ratio: 5 / 7;
+  border-radius: inherit;
+  border: 2px dashed color-mix(in srgb, var(--gold-2) 35%, transparent);
+}
+
+.court-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.court-title {
+  font-family: var(--font-display), serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold-2);
+}
+
+.court-count {
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- your place at the near edge ---------- */
 
 .my-area {
-  grid-area: mine;
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 1rem;
+  position: relative;
+  z-index: 2;
   display: flex;
-  gap: 1.5rem;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: center;
-  flex-wrap: wrap;
+  gap: clamp(0.75rem, 2.5vw, 2rem);
+  padding: 0.9rem clamp(0.5rem, 2vw, 1.5rem) 0;
+  /* your cards hang over the near rail, as if held in your hands */
+  margin: 0 auto calc(var(--rail) * -1 - 0.4rem);
+  max-width: 760px;
+  width: 100%;
 }
 
-.my-area.turn {
-  border-color: var(--gold);
+.my-banner {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  padding: 0.22rem 0.95rem;
+  border-radius: 999px;
+  font-family: var(--font-display), serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
-.my-info h3 {
-  font-size: 1.2rem;
+.my-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.8rem 0.9rem;
+  min-width: 0;
+  max-width: 11rem;
+  margin-bottom: 0.6rem;
+  border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 90%, transparent), color-mix(in srgb, var(--panel) 90%, transparent));
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+  text-align: center;
+}
+
+.my-info .seat-avatar {
+  width: 2.8rem;
+  height: 2.8rem;
+  font-size: 1.35rem;
+}
+
+.my-id {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.my-name {
+  margin: 0;
+  font-size: 1.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.my-sub {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+
+.my-sub .badge {
+  margin-left: 0;
+}
+
+.my-you {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.my-purse {
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(10, 30, 24, 0.45);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 
 .my-cards {
-  align-items: flex-start;
   display: flex;
-  gap: 1rem;
+  align-items: flex-end;
+  gap: clamp(0.5rem, 1.6vw, 1.1rem);
+  padding-top: 0.6rem;
 }
+
+/* Each card sits in a slot that fans it slightly and lifts it on hover. */
+.hand-slot {
+  --slot: 0;
+  position: relative;
+  transform: rotate(calc(var(--slot) * 3deg)) translateY(calc(var(--slot) * var(--slot) * 6px));
+  transform-origin: 50% 120%;
+  transition: transform 0.22s var(--ease-out), filter 0.22s;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.5));
+}
+
+.hand-slot:hover,
+.hand-slot:focus-within {
+  transform: rotate(calc(var(--slot) * 1.5deg)) translateY(-12px);
+  filter: drop-shadow(0 22px 20px rgba(0, 0, 0, 0.55));
+  z-index: 1;
+}
+
+.hand-slot.is-lost:hover {
+  transform: rotate(calc(var(--slot) * 3deg)) translateY(calc(var(--slot) * var(--slot) * 6px));
+}
+
+/* Your turn: the whole near edge lights up. */
+.my-area.turn .my-banner,
+.my-area.picking .my-banner {
+  background: linear-gradient(180deg, #f8e3a0, var(--gold) 60%, #b98a2c);
+  border-color: #f8e3a0;
+  color: #2a1b06;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--gold-2) 60%, transparent), 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.my-area.turn .my-info,
+.my-area.picking .my-info {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 26px color-mix(in srgb, var(--gold-2) 40%, transparent), 0 8px 16px rgba(0, 0, 0, 0.4);
+}
+
+.my-area.turn .seat-avatar,
+.my-area.picking .seat-avatar {
+  box-shadow: 0 0 0 2px var(--gold-2), 0 0 16px var(--gold), 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+
+.my-area.turn::before,
+.my-area.picking::before {
+  /* a pool of light on the cloth in front of you */
+  content: "";
+  position: absolute;
+  inset: -12% -8% 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(50% 55% at 50% 60%, color-mix(in srgb, var(--gold-2) 26%, transparent), transparent 70%);
+  animation: my-turn-glow 2.6s ease-in-out infinite;
+}
+
+@keyframes my-turn-glow {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.my-area.waiting .my-banner {
+  border-color: var(--gold);
+  color: var(--gold-2);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.my-area.role-targeted .my-banner {
+  background: linear-gradient(180deg, #c0443b, var(--danger-deep));
+  border-color: var(--danger);
+  color: #fff1ec;
+  animation: none;
+}
+
+.my-area.role-targeted .my-info {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger), 0 0 24px color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+.my-area.picking .my-cards {
+  border-radius: 12px;
+}
+
+.my-area.out .my-banner {
+  background: var(--danger-deep);
+  border-color: var(--danger);
+  color: #ffd9d4;
+}
+
+/* Exiled: your lost cards shrink back so the table, not your losses, takes the space. */
+.my-area.out {
+  --card-lg: clamp(96px, min(28vw, 14vh), 132px);
+}
+
+.my-area.out .my-info {
+  filter: grayscale(0.8);
+  opacity: 0.75;
+}
+
+.my-area.out .my-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--danger);
+}
+
+.my-area.role-winner .my-info {
+  border-color: var(--gold-2);
+  box-shadow: 0 0 0 1px var(--gold-2), 0 0 30px color-mix(in srgb, var(--gold-2) 55%, transparent);
+}
+
+.my-area.role-winner .my-banner {
+  background: linear-gradient(180deg, #f8e3a0, var(--gold) 60%, #b98a2c);
+  border-color: #f8e3a0;
+  color: #2a1b06;
+}
+
+/* No seat: a small plaque instead of a hand. */
+.my-area.spectating {
+  padding: 0.5rem 0 clamp(0.9rem, 2.2vh, 1.4rem);
+  margin-bottom: 0;
+}
+
+.spectator-plate {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+}
+
+.spectator-plate > div {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.spectator-plate strong {
+  font-family: var(--font-display), serif;
+}
+
+.spectator-eye {
+  width: 1.6rem;
+  height: 1rem;
+  border-radius: 50% / 50%;
+  border: 2px solid var(--gold-2);
+  position: relative;
+}
+
+.spectator-eye::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--gold-2);
+}
+
+/* ---------- the reference chart beside the table ---------- */
 
 .sidebar {
   grid-area: side;
@@ -150,35 +803,186 @@ button.seat {
   gap: 1rem;
   position: sticky;
   top: 1rem;
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-3) transparent;
 }
+
+/* ---------- tablet: the chart drops below the table ---------- */
 
 @media (max-width: 1100px) {
   .table-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "opp"
-      "center"
-      "mine";
+      "table"
+      "side";
+    --card-lg: clamp(128px, 30vw, 184px);
+    --card-sm: clamp(34px, 5vw, 50px);
   }
-  /* The chart is reachable from the top bar instead. */
+
+  .table-rail {
+    min-height: 0;
+  }
+
   .sidebar {
-    display: none;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
   }
 }
 
-@media (max-width: 520px) {
-  .seat {
-    min-width: 0;
-    flex: 1 1 140px;
-  }
+/* ---------- phones ---------- */
+
+@media (max-width: 640px) {
   .table-layout {
-    --card-sm: 52px;
-    --card-lg: 150px;
+    --card-lg: clamp(124px, 40vw, 172px);
+    --card-sm: 26px;
+    --table-radius: 36px;
+    --rail: 9px;
   }
-  .court-deck {
-    width: 54px;
+
+  .felt {
+    padding: 1.3rem 0.6rem 0.9rem;
+    gap: 0.8rem;
   }
-  .my-cards {
+
+  .felt::before {
+    inset: 6px;
+    border-radius: 24px;
+  }
+
+  /* A compact grid of seats instead of an arc. */
+  .opponents {
+    flex-wrap: wrap;
+    gap: 0.9rem 0.4rem;
+    padding-bottom: 0;
+  }
+
+  .seat {
+    flex: 0 1 calc((100% - 0.8rem) / 3);
+    transform: none;
+    padding: 0.4rem 0.35rem 0.4rem;
+    gap: 0.25rem;
+    border-radius: 12px;
+  }
+
+  .seat.targetable:hover,
+  .seat.targetable:focus-visible {
+    transform: scale(1.03);
+  }
+
+  .seat-plate {
+    gap: 0.3rem;
+  }
+
+  .seat-avatar {
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.78rem;
+  }
+
+  .seat-name {
+    font-size: 0.78rem;
+  }
+
+  .seat-badges {
+    min-height: 0;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  .seat-badges .badge {
+    font-size: 0.5rem;
+    padding: 0.02rem 0.28rem;
+  }
+
+  /* struck-through name already says it; keep the seat one line tall */
+  .seat.out .seat-badges .badge.danger {
+    display: none;
+  }
+
+  .opponents {
+    align-items: stretch;
+  }
+
+  .seat-hand {
+    gap: 0.35rem;
+  }
+
+  .seat-hand .coins {
+    font-size: 0.8rem;
+  }
+
+  .seat-marker {
+    font-size: 0.54rem;
+    padding: 0.12rem 0.4rem;
+  }
+
+  .center {
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .center-stack {
+    width: 100%;
+  }
+
+  .court {
+    flex-direction: row;
+    margin-top: 0;
     gap: 0.6rem;
+  }
+
+  .court-deck {
+    width: 30px;
+  }
+
+  .court-label {
+    flex-direction: row;
+    gap: 0.5rem;
+    align-items: baseline;
+  }
+
+  .my-area {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding-top: 1rem;
+  }
+
+  .my-info {
+    flex-direction: row;
+    max-width: 100%;
+    margin-bottom: 0;
+    padding: 0.4rem 0.8rem;
+    gap: 0.6rem;
+  }
+
+  .my-info .seat-avatar {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1rem;
+  }
+
+  .my-id {
+    text-align: left;
+  }
+
+  .my-sub {
+    justify-content: flex-start;
+  }
+
+  .my-cards {
+    gap: 0.5rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .table-layout {
+    --card-lg: clamp(120px, 41vw, 150px);
   }
 }
