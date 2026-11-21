@@ -68,6 +68,10 @@ body {
   min-height: 100vh;
   color: var(--text);
   font-family: var(--font-body), system-ui, sans-serif;
+}
+
+/* Only the root gets a background: one on <body> would paint over the room layer below. */
+html {
   background-color: var(--room);
 }
 
