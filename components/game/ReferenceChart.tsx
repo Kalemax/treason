@@ -1,81 +1,95 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
-import { RoleIcon } from "@/components/cards";
+import { useEffect, useState, type CSSProperties } from "react";
+import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 
-const none = <span className="ref-x">✕</span>;
-const dash = <span className="ref-dash">—</span>;
+interface Entry {
+  role?: Role;
+  /** Short badge shown in the medallion for general actions. */
+  badge?: string;
+  action: string;
+  cost?: string;
+  effect?: string;
+  /** What this character blocks. */
+  blocks?: string;
+  /** Who can block this action. */
+  blockedBy?: string;
+}
 
-const ROWS: { role?: Role; action: ReactNode; effect: ReactNode; counter: ReactNode }[] = [
-  { action: "Income", effect: "Take 1 coin", counter: none },
-  { action: "Foreign Aid", effect: "Take 2 coins", counter: none },
-  {
-    action: "Coup",
-    effect: (
-      <>
-        Pay 7 coins
-        <em>Choose player to lose influence</em>
-      </>
-    ),
-    counter: none,
-  },
-  { role: "magnate", action: "Tax", effect: "Take 3 coins", counter: "Blocks Foreign Aid" },
-  {
-    role: "shade",
-    action: "Assassinate",
-    effect: (
-      <>
-        Pay 3 coins
-        <em>Choose player to lose influence</em>
-      </>
-    ),
-    counter: none,
-  },
-  { role: "envoy", action: "Exchange", effect: "Exchange cards with Court deck", counter: "Blocks stealing" },
-  { role: "corsair", action: "Steal", effect: "Take 2 coins from another player", counter: "Blocks stealing" },
-  { role: "warden", action: none, effect: none, counter: "Blocks assassination" },
+const GENERAL: Entry[] = [
+  { badge: "+1", action: "Income", effect: "Take 1 coin" },
+  { badge: "+2", action: "Foreign Aid", effect: "Take 2 coins", blockedBy: "Magnate" },
+  { badge: "7", action: "Coup", cost: "Pay 7", effect: "Target loses an influence" },
 ];
+
+const CHARACTERS: Entry[] = [
+  { role: "magnate", action: "Tax", effect: "Take 3 coins", blocks: "Foreign Aid" },
+  { role: "shade", action: "Assassinate", cost: "Pay 3", effect: "Target loses an influence", blockedBy: "Warden" },
+  { role: "envoy", action: "Exchange", effect: "Swap cards with the deck", blocks: "stealing" },
+  { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Envoy" },
+  { role: "warden", action: "No action", blocks: "assassination" },
+];
+
+function Row({ e }: { e: Entry }) {
+  const info = e.role ? ROLES[e.role] : undefined;
+  const style = info
+    ? ({ "--role": info.color, "--role-accent": info.accent } as CSSProperties)
+    : undefined;
+  return (
+    <li className={`ref-row${info ? " is-role" : ""}${e.role === "warden" ? " no-action" : ""}`} style={style}>
+      <span className="ref-medal" aria-hidden={!!e.role}>
+        {e.role ? <RoleAvatar role={e.role} size={36} /> : <b>{e.badge}</b>}
+      </span>
+      <div className="ref-body">
+        <div className="ref-head">
+          <span className="ref-action">{e.action}</span>
+          {info && <span className="ref-char">{info.name}</span>}
+          {e.cost && <span className="ref-cost">{e.cost}</span>}
+        </div>
+        <div className="ref-detail">
+          {e.effect && <span className="ref-effect">{e.effect}</span>}
+          {(e.blocks || e.blockedBy) && (
+          <span className="ref-tags">
+            {e.blocks && (
+              <span className="ref-tag blocks">
+                <svg viewBox="0 0 12 14" width="10" height="12" aria-hidden="true">
+                  <path d="M6 .8 11 2.6v4.2c0 3-2.1 5.1-5 6.2C3.1 11.9 1 9.8 1 6.8V2.6Z" fill="currentColor" />
+                </svg>
+                Blocks {e.blocks}
+              </span>
+            )}
+            {e.blockedBy && <span className="ref-tag blocked">Blocked by {e.blockedBy}</span>}
+          </span>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
 
 /** The rules at a glance: every action, its effect, and what counters it. */
 export function ReferenceChart() {
   return (
-    <div className="reference-card">
-      <h2>Play</h2>
-      <p className="ref-sub">
-        Take one action <span className="muted">(if you have {MUST_COUP_AT}+ coins you must launch a Coup)</span>
-      </p>
-      <div className="ref-table-wrap">
-        <table className="ref-table">
-          <thead>
-            <tr>
-              <th>Character</th>
-              <th>Action</th>
-              <th>Effect</th>
-              <th>Counteraction</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map((r, i) => (
-              <tr key={i}>
-                <td>
-                  {r.role ? (
-                    <span className="ref-role" style={{ background: ROLES[r.role].color, borderColor: ROLES[r.role].accent }}>
-                      <RoleIcon role={r.role} />
-                      {ROLES[r.role].name}
-                    </span>
-                  ) : (
-                    dash
-                  )}
-                </td>
-                <td className="ref-action">{r.action}</td>
-                <td className="ref-effect">{r.effect}</td>
-                <td>{r.counter}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <section className="reference-card" aria-label="Rules reference">
+      <header className="ref-title">
+        <h2>The Court Ledger</h2>
+        <p>
+          Take one action per turn. <span>{MUST_COUP_AT}+ coins: you must Coup.</span>
+        </p>
+      </header>
+      <h3 className="ref-group">Anyone may</h3>
+      <ul className="ref-list">
+        {GENERAL.map((e) => (
+          <Row key={e.action} e={e} />
+        ))}
+      </ul>
+      <h3 className="ref-group">By character</h3>
+      <ul className="ref-list">
+        {CHARACTERS.map((e) => (
+          <Row key={e.action + (e.role ?? "")} e={e} />
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -1,101 +1,265 @@
 /* =====================================================================
    REFERENCE CHART — the always-visible rules chart (sidebar + sheet).
+   Fluid from 300px to 560px: a printed ledger card, one compact entry
+   per action. A container query keeps it tidy wherever it is placed.
    ===================================================================== */
 
 .reference-panel {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .reference-toggle {
   align-self: flex-end;
+  color: var(--gold-2);
 }
 
 .reference-card {
-  background: linear-gradient(180deg, var(--parchment), var(--parchment-2));
+  --ref-edge: #a88d52;
+  container-type: inline-size;
+  position: relative;
+  min-width: 0;
+  padding: 0.7rem 0.7rem 0.75rem;
   color: var(--ink);
-  padding: 0.9rem 0.9rem 1rem;
-  border: 2px solid #b9a67a;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.35), transparent 70%),
+    linear-gradient(180deg, var(--parchment), var(--parchment-2));
+  border: 1px solid var(--ref-edge);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-2);
+  box-shadow:
+    inset 0 0 0 3px var(--parchment),
+    inset 0 0 0 4px color-mix(in srgb, var(--ref-edge) 70%, transparent),
+    inset 0 0 28px rgba(120, 84, 30, 0.22),
+    var(--shadow-2);
 }
 
-.reference-card h2 {
-  font-size: 1.3rem;
+.ref-title {
+  text-align: center;
+  padding: 0.15rem 0 0.3rem;
+}
+
+.ref-title h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.ref-title p {
+  margin: 0.15rem 0 0;
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+}
+
+.ref-title p span {
+  font-weight: 700;
+  color: #8a2a22;
+}
+
+.ref-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.25rem;
+  font-family: var(--font-display), serif;
+  font-size: 0.66rem;
+  font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  text-align: center;
+  color: var(--gold-3);
+}
+
+.ref-group::before,
+.ref-group::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-3));
+  opacity: 0.7;
+}
+
+.ref-group::after {
+  transform: scaleX(-1);
+}
+
+.ref-list {
+  list-style: none;
   margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.ref-sub {
-  text-align: center;
-  margin: 0.2rem 0 0.7rem;
-  font-weight: 600;
-  font-size: 0.85rem;
+.ref-row {
+  --role: #8a7550;
+  --role-accent: var(--gold-3);
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.2rem 0.45rem 0.2rem 0.3rem;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(120, 90, 40, 0.2);
+  border-left: 4px solid var(--role);
 }
 
-.reference-card .muted {
+.ref-row.is-role {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--role) 16%, rgba(255, 255, 255, 0.55)),
+    rgba(255, 255, 255, 0.5) 70%
+  );
+}
+
+.ref-medal {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.ref-medal > svg,
+.ref-medal > img {
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--role-accent), 0 0 0 3.5px var(--role), 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* general actions: a brass coin stamped with the amount */
+.ref-row:not(.is-role) .ref-medal {
+  width: 36px;
+  height: 36px;
+  margin: 2px;
+  background: radial-gradient(circle at 35% 30%, var(--gold-2), var(--gold) 55%, var(--gold-3));
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35), inset 0 0 0 3px var(--gold-3), 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.ref-medal b {
+  font-family: var(--font-display), serif;
+  font-size: 0.95rem;
+  color: #3a2608;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.ref-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ref-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.45rem;
+}
+
+.ref-action {
+  font-family: var(--font-display), serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+.ref-char {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--role) 85%, var(--ink));
+}
+
+.ref-cost {
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff3d0;
+  background: linear-gradient(180deg, #7a3a1c, #4e2210);
+  border: 1px solid #2d130a;
+}
+
+.ref-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.45rem;
+}
+
+.ref-effect {
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ref-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.3rem;
+}
+
+.ref-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.ref-tag.blocks {
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--role) 85%, white), var(--role));
+  border: 1px solid color-mix(in srgb, var(--role) 70%, black);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+
+.ref-tag.blocked {
   color: var(--ink-soft);
-  font-weight: 400;
+  background: rgba(107, 90, 72, 0.12);
+  border: 1px dashed rgba(107, 90, 72, 0.55);
+  font-weight: 600;
+}
+
+.ref-row.no-action .ref-action {
+  color: var(--ink-soft);
+  font-weight: 500;
   font-style: italic;
 }
 
-.ref-table-wrap {
-  overflow-x: auto;
-}
-
-.ref-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0 4px;
-  font-size: 0.78rem;
-}
-
-.ref-table th {
-  font-family: var(--font-display), serif;
-  text-align: center;
-  padding: 0.2rem 0.3rem;
-  font-size: 0.74rem;
-}
-
-.ref-table td {
-  background: rgba(255, 255, 255, 0.5);
-  text-align: center;
-  padding: 0.4rem 0.35rem;
-  font-weight: 600;
-}
-
-.ref-table td:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.ref-table td:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-.ref-effect em {
-  display: block;
-  font-weight: 400;
-  font-size: 0.72rem;
-}
-
-.ref-role {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: #fff;
-  padding: 0.25rem 0.4rem;
-  border-radius: 5px;
-  border-left: 4px solid;
-  font-family: var(--font-display), serif;
-  font-size: 0.74rem;
-}
-
-.ref-x,
-.ref-dash {
-  color: #4a3c30;
+@container (max-width: 330px) {
+  .ref-row {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+  .ref-medal {
+    width: 34px;
+    height: 34px;
+  }
+  .ref-medal > svg,
+  .ref-medal > img {
+    width: 34px;
+    height: 34px;
+  }
+  .ref-row:not(.is-role) .ref-medal {
+    width: 30px;
+    height: 30px;
+  }
+  .ref-action {
+    font-size: 0.86rem;
+  }
 }
 
 /* When shown as a sheet from the top bar on narrow screens */
@@ -104,4 +268,10 @@
   border: none;
   box-shadow: none;
   max-width: 560px;
+  overflow: visible;
+}
+
+.modal.reference-sheet .reference-card {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
