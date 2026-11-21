@@ -97,6 +97,9 @@ export function WardenPortrait() {
           <stop offset="0.6" stopColor={C.skinDeep} stopOpacity="0.4" />
           <stop offset="1" stopColor={C.skinDeep} stopOpacity="0" />
         </radialGradient>
+        <clipPath id={u("hairTop")}>
+          <path d="M100 40 C82 40 70 52 69 64 L65 64 C61 44 78 26 100 26 C122 26 139 44 135 64 L131 64 C130 52 118 40 100 40 Z" />
+        </clipPath>
         <clipPath id={u("eyeL")}>
           <path d="M79.5 77 C83 73.2 90 72.8 94.5 76.6 C91 79.8 84 80.2 79.5 77 Z" />
         </clipPath>
@@ -104,7 +107,7 @@ export function WardenPortrait() {
           <path d="M120.5 77 C117 73.2 110 72.8 105.5 76.6 C109 79.8 116 80.2 120.5 77 Z" />
         </clipPath>
         <clipPath id={u("face")}>
-          <path d="M100 38 C82 38 70 50 69 66 C68 80 69 94 73 103 C78 112 90 120 100 120.5 C110 120 122 112 127 103 C131 94 132 80 131 66 C130 50 118 38 100 38 Z" />
+          <path d="M100 38 C82 38 70 50 69 66 C68 80 69 91 71.5 99 C74 107 83 114 91.5 116.6 C95 117.6 105 117.6 108.5 116.6 C117 114 126 107 128.5 99 C131 91 132 80 131 66 C130 50 118 38 100 38 Z" />
         </clipPath>
       </defs>
 
@@ -132,11 +135,30 @@ export function WardenPortrait() {
         <rect width="200" height="250" fill={url("vig")} />
       </g>
 
-      {/* ---------- body: surcoat ---------- */}
+      {/* ---------- body: surcoat with folds, trim, device, cloak clasp ---------- */}
       <g>
         <path d="M-5 250 V172 C20 160 60 150 100 150 C140 150 180 160 205 172 V250 Z" fill={url("coat")} />
-        <path d="M100 150 L100 250" stroke={C.crimsonDk} strokeWidth="3" opacity="0.5" />
-        <path d="M60 160 C70 190 72 220 70 250" stroke={C.crimsonDk} strokeWidth="5" opacity="0.4" fill="none" />
+        {/* fold planes: lit faces and shadowed troughs */}
+        <path d="M30 186 C40 200 44 224 40 250 H20 C26 228 26 204 30 186 Z" fill={C.crimsonHi} opacity="0.55" />
+        <path d="M40 184 C50 200 54 226 52 250 H44 C46 226 44 204 40 184 Z" fill={C.crimsonDk} opacity="0.75" />
+        <path d="M62 170 C68 190 72 220 70 250 H60 C62 222 62 194 62 170 Z" fill={C.crimsonHi} opacity="0.45" />
+        <path d="M70 168 C76 190 80 222 80 250 H72 C73 222 72 194 70 168 Z" fill={C.crimsonDk} opacity="0.7" />
+        <path d="M0 200 C8 214 10 234 8 250 H-5 V200 Z" fill={C.crimsonDk} opacity="0.6" />
+        {/* ivory-trimmed front edge */}
+        <path d="M84 164 C86 190 87 220 86 250 H92 C93 220 92 190 90 164 Z" fill={C.ivory} />
+        <path d="M89 164 C91 190 92 220 91 250 H92.5 C93.5 220 92.5 190 90.4 164 Z" fill="#b9b1a1" />
+        <path d="M86.8 172 V245" stroke={C.crimson} strokeWidth="0.6" strokeDasharray="1.6 2.6" opacity="0.5" />
+        <path d="M92 164 C94 190 95 220 94 250 H100 V164 Z" fill={C.crimsonDk} opacity="0.8" />
+        {/* embroidered device: an ivory shield with a crimson pale */}
+        <path d="M38 196 H58 V208 C58 216 52 221 48 223 C44 221 38 216 38 208 Z" fill={C.ivory} opacity="0.92" />
+        <path d="M45.5 197.5 H50.5 V221 C49.6 221.7 48.8 222.2 48 222.6 C47.2 222.2 46.4 221.7 45.5 221 Z" fill={C.crimson} />
+        <path d="M38 196 H58 V198 H38 Z" fill="#b9b1a1" />
+        {/* cloak clasp at the collarbone */}
+        <circle cx="73" cy="168" r="5.4" fill={C.steelDk} />
+        <circle cx="73" cy="168" r="4.4" fill={url("steel")} />
+        <circle cx="73" cy="168" r="2" fill={C.crimson} />
+        <circle cx="72.3" cy="167.3" r="0.7" fill={C.ivory} />
+        <path d="M69.4 165 A4.4 4.4 0 0 1 74 163.7" stroke={C.ivory} strokeWidth="0.9" fill="none" />
       </g>
 
       {/* ---------- hair (behind head): pulled tight to the skull ---------- */}
@@ -165,7 +187,7 @@ export function WardenPortrait() {
         <path d="M78 116 H122 L124 124 C114 132 86 132 76 124 Z" fill={C.steelDk} />
         <path d="M84 98 L81 130 H119 L116 98 Z" fill={C.skin} />
         <path d="M106 100 L116 98 L119 130 H104 C108 120 108 110 106 100 Z" fill={C.skinDk} />
-        <path d="M84 106 C90 118 110 121 116 106 V122 C108 126 92 126 84 122 Z" fill={C.skinDeep} opacity="0.75" />
+        <path d="M82 104 C90 116 110 119 118 104 V122 C108 126 92 126 82 122 Z" fill={C.skinDeep} opacity="0.75" />
       </g>
 
       {/* ---------- pauldrons ---------- */}
@@ -179,6 +201,14 @@ export function WardenPortrait() {
         <path d="M-6 172 C30 152 56 150 70 152 L70 154 C56 152 30 155 -6 175 Z" fill={C.steelReflect} />
         <path d="M-6 184 C30 164 54 160 66 162 L65 164 C54 162 30 167 -6 187 Z" fill={C.steelReflect} />
         <path d="M4 168 C24 158 46 154 64 155" stroke={C.ivory} strokeWidth="1.2" fill="none" opacity="0.8" />
+        <path d="M-6 196 C30 176 50 170 60 171 L61 167.6 C50 167 30 172 -6 192 Z" fill={C.steelDk} opacity="0.75" />
+        <path d="M-6 184 C30 164 54 160 66 162 L66.4 159.6 C54 158 30 161 -6 180.5 Z" fill={C.steelDk} opacity="0.55" />
+        {[[8, 160.5], [21, 154.6], [34, 150.8], [47, 148.7], [60, 148.4]].map(([x, y]) => (
+          <g key={x}>
+            <circle cx={x} cy={y} r="1.5" fill={C.steelDk} />
+            <circle cx={x - 0.4} cy={y - 0.4} r="0.7" fill={C.ivory} />
+          </g>
+        ))}
         {/* right (shadow side, ivory rim) */}
         <path d="M206 172 C170 152 144 150 130 152 C130 156 131 159 134 162 C146 160 170 164 206 184 Z" fill={url("steelV")} />
         <path d="M206 162 C200 144 178 132 154 132 C138 133 130 142 128 152 C140 150 170 152 206 172 Z" fill={C.steelMid} />
@@ -218,14 +248,14 @@ export function WardenPortrait() {
         <path d="M135.5 76 C137 82 136.5 88 133.5 92" stroke={C.ivory} strokeWidth="1" fill="none" opacity="0.8" />
         {/* face base */}
         <path
-          d="M100 38 C82 38 70 50 69 66 C68 80 69 94 73 103 C78 112 90 120 100 120.5 C110 120 122 112 127 103 C131 94 132 80 131 66 C130 50 118 38 100 38 Z"
+          d="M100 38 C82 38 70 50 69 66 C68 80 69 91 71.5 99 C74 107 83 114 91.5 116.6 C95 117.6 105 117.6 108.5 116.6 C117 114 126 107 128.5 99 C131 91 132 80 131 66 C130 50 118 38 100 38 Z"
           fill={url("skin")}
         />
         <g clipPath={url("face")}>
           {/* shadow side */}
           <path d="M114 40 C124 46 132 60 132 72 C132 86 130 98 125 106 C119 114 109 120 100 121 C107 116 112 110 115 102 C117 96 116 90 119 84 C121 78 120 72 117 66 C115 58 117 50 114 40 Z" fill={C.skinDk} />
           {/* under-jaw shadow */}
-          <path d="M76 104 C84 114 94 118 100 118 C108 118 118 112 126 102 L126 124 H74 Z" fill={C.skinDeep} opacity="0.5" />
+          <path d="M72 101 C80 111 91 115.2 100 115.2 C109 115.2 120 111 128 101 L128 124 H72 Z" fill={C.skinDeep} opacity="0.42" />
           {/* eye sockets */}
           <ellipse cx="87" cy="74" rx="11" ry="7" fill={url("sock")} />
           <ellipse cx="113" cy="74" rx="11" ry="7" fill={url("sock")} />
@@ -235,10 +265,10 @@ export function WardenPortrait() {
           {/* forehead + cheekbone highlights */}
           <path d="M80 61 C87 57.5 98 57 107 58.5 C100 61.5 89 62.5 80 63 Z" fill={C.skinWarm} opacity="0.5" />
           <path d="M76 85 C79 82.5 85 82.5 88.5 85.5 C84.5 87 80 87 76 86.5 Z" fill={C.skinWarm} opacity="0.6" />
-          <ellipse cx="97" cy="117.5" rx="4.5" ry="1.6" fill={C.skinWarm} opacity="0.22" />
+          
         </g>
         {/* rim light on face */}
-        <path d="M130 60 C132.5 76 131 92 125 105 C128 92 130 76 128.5 60 Z" fill={C.ivory} opacity="0.85" />
+        <path d="M130 60 C132.5 76 131.5 92 127 103 C129 92 130 76 128.5 60 Z" fill={C.ivory} opacity="0.85" />
       </g>
 
       {/* ---------- face features ---------- */}
@@ -270,44 +300,31 @@ export function WardenPortrait() {
         <path d="M121 77.2 C117 72.4 110 72 105 76.4 C110 73.9 116 74.2 121 77.2 Z" fill="#170c08" />
         <path d="M119 78.6 C115 80.4 110 80.2 106.5 78" stroke={C.skinDeep} strokeWidth="0.6" fill="none" opacity="0.7" />
         {/* nose */}
-        <path d="M102 78 C103 85 105.5 90 108 95 C106 97.5 103 98 100.5 97.5 C102.5 92 102.5 85 102 78 Z" fill={C.skinDk} />
+        <path d="M101.5 78 C102.5 85 104.5 89 107.4 93.2 C108.8 95.2 108 97.2 105.8 97.7 C104 98.1 102 97.9 100.4 97.6 C102.4 92 102.4 85 101.5 78 Z" fill={C.skinDk} />
         <path d="M92 95 C93 92.5 96 92 97.5 94 C96 96.5 94 97.5 92 95 Z" fill={C.skin} />
-        <path d="M108 95 C107 92.5 104 92 102.5 94 C104 96.5 106 97.5 108 95 Z" fill={C.skinDeep} />
-        <ellipse cx="100" cy="99" rx="7.5" ry="1.8" fill={C.skinDeep} opacity="0.75" />
+        <ellipse cx="100" cy="99" rx="5.5" ry="1.4" fill={C.skinDk} opacity="0.7" />
         <path d="M98.6 79 C98.2 84 98.2 88 98.4 91" stroke={C.skinWarm} strokeWidth="2" strokeLinecap="round" opacity="0.4" />
         <ellipse cx="98.4" cy="94" rx="1.8" ry="1.2" fill={C.skinWarm} opacity="0.75" />
         {/* cheek scar */}
         <path d="M81 89 L87.5 99" stroke="#a26c58" strokeWidth="1.3" strokeLinecap="round" />
         <path d="M81.8 88.6 L88.2 98.6" stroke={C.skinDeep} strokeWidth="0.5" strokeLinecap="round" opacity="0.7" />
-        {/* mouth: firm, corners slightly down */}
-        <path d="M89 107 C88.2 108 87.8 109 88 110" stroke={C.skinDeep} strokeWidth="0.8" fill="none" opacity="0.6" />
-        <path d="M111 107 C111.8 108 112.2 109 112 110" stroke={C.skinDeep} strokeWidth="0.8" fill="none" opacity="0.7" />
-        <path d="M89 106.6 C93 104.6 97 104.4 100 105.6 C103 104.4 107 104.6 111 106.6 C106 107.6 94 107.6 89 106.6 Z" fill={C.lip} />
-        <path d="M90 107.2 C95 108 105 108 110 107.2 C108 111 92 111 90 107.2 Z" fill={C.lipLo} />
-        <path d="M89 106.8 C95 107.8 105 107.8 111 106.8" stroke="#221009" strokeWidth="0.9" fill="none" />
-        <ellipse cx="97" cy="108.8" rx="2.6" ry="0.8" fill={C.skinWarm} opacity="0.6" />
-        <ellipse cx="100" cy="113" rx="5" ry="1.4" fill={C.skinDeep} opacity="0.45" />
-        <path d="M91.5 97 C88.5 100.5 87.5 103.5 88.5 106.5" stroke={C.skinDeep} strokeWidth="0.8" fill="none" opacity="0.2" />
-        <path d="M108.5 97 C111.5 100.5 112.5 103.5 111.5 106.5" stroke={C.skinDeep} strokeWidth="0.8" fill="none" opacity="0.3" />
+        {/* mouth: set and firm */}
+        <path d="M88.5 106.4 C92 105 96 103.8 98.4 104.6 C99.2 104.9 100.8 104.9 101.6 104.6 C104 103.8 108 105 111.5 106.4 C106 107.2 94 107.2 88.5 106.4 Z" fill={C.lip} />
+        <path d="M89.6 106.9 C95 107.7 105 107.7 110.4 106.9 C109 110.6 104.5 111.8 100 111.8 C95.5 111.8 91 110.6 89.6 106.9 Z" fill={C.lipLo} />
+        <path d="M103 107.4 C106 107.3 108.5 107.1 110.4 106.9 C109 110.6 104.5 111.8 101 111.8 C104 110.6 104.5 109 103 107.4 Z" fill={C.lip} opacity="0.35" />
+        <ellipse cx="97.6" cy="109.4" rx="3.2" ry="1" fill={C.skinWarm} opacity="0.55" />
+        <path d="M88.3 106.9 C90 106.6 95 107.5 100 107.5 C105 107.5 110 106.6 111.7 106.9" stroke="#221009" strokeWidth="0.9" fill="none" strokeLinecap="round" />
       </g>
 
       {/* ---------- hair on top: cornrows with silver streaks ---------- */}
       <g fill="none" strokeLinecap="round">
         <path d="M100 40 C82 40 70 52 69 64 C66 44 80 28 100 28 C120 28 134 44 131 64 C130 52 118 40 100 40 Z" fill={C.hair} />
-        <path d="M72 60 Q68.9 53.5 68 47" stroke="#050406" strokeWidth="1" />
-        <path d="M72 60 Q68.9 53.5 68 47" stroke={C.hairHi} strokeWidth="1.1" transform="translate(-1.6 0.3)" opacity="0.7" />
-        <path d="M78 49 Q75.1 43.0 74 37" stroke="#050406" strokeWidth="1" />
-        <path d="M78 49 Q75.1 43.0 74 37" stroke={C.silver} strokeWidth="0.9" transform="translate(-1.6 0.3)" opacity="0.9" />
-        <path d="M88 43 Q86.5 37.0 86 31" stroke="#050406" strokeWidth="1" />
-        <path d="M88 43 Q86.5 37.0 86 31" stroke={C.hairHi} strokeWidth="1.1" transform="translate(-1.6 0.3)" opacity="0.7" />
-        <path d="M100 41 Q100.0 35.2 100 29.5" stroke="#050406" strokeWidth="1" />
-        <path d="M100 41 Q100.0 35.2 100 29.5" stroke={C.hairHi} strokeWidth="1.1" transform="translate(-1.6 0.3)" opacity="0.7" />
-        <path d="M112 43 Q113.5 37.0 114 31" stroke="#050406" strokeWidth="1" />
-        <path d="M112 43 Q113.5 37.0 114 31" stroke={C.silver} strokeWidth="0.9" transform="translate(-1.6 0.3)" opacity="0.9" />
-        <path d="M122 49 Q124.9 43.0 126 37" stroke="#050406" strokeWidth="1" />
-        <path d="M122 49 Q124.9 43.0 126 37" stroke={C.hairHi} strokeWidth="1.1" transform="translate(-1.6 0.3)" opacity="0.7" />
-        <path d="M128 60 Q131.1 53.5 132 47" stroke="#050406" strokeWidth="1" />
-        <path d="M128 60 Q131.1 53.5 132 47" stroke={C.hairHi} strokeWidth="1.1" transform="translate(-1.6 0.3)" opacity="0.7" />
+        <g clipPath={url("hairTop")}>
+        {/* silver streaks swept back toward the crown */}
+        <path d="M76.5 54 C78 44 85 36.5 96 31.6 C88.5 37.5 83.6 44.5 81.2 53 Z" fill={C.silver} opacity="0.85" />
+        <path d="M84.4 46 C87 40 91.5 35.5 98.4 32.4 C93.5 36.6 90.5 41 88.8 45.4 Z" fill={C.silver} opacity="0.45" />
+        <path d="M121.5 51 C120 43.5 115.5 37.5 107.5 33.2 C112.6 38 115.8 44 117.6 50.6 Z" fill={C.silver} opacity="0.4" />
+        </g>
       </g>
 
       {/* ---------- steel circlet ---------- */}
