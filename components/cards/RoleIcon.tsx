@@ -80,7 +80,7 @@ export function RoleIcon({ role }: { role: Role }) {
   );
 }
 
-/** Circular medallion showing the character's face, cropped from the card portrait. Best at 28px and up. */
+/** Brass-ringed medallion showing the character's face, cropped from the card portrait. Best at 28px and up. */
 export function RoleAvatar({ role, size = 32 }: { role: Role; size?: number }) {
   const r = ROLES[role];
   const Portrait = PORTRAITS[role];
@@ -88,9 +88,11 @@ export function RoleAvatar({ role, size = 32 }: { role: Role; size?: number }) {
     <span
       className="role-avatar"
       title={r.name}
-      style={{ width: size, ["--role"]: r.color, ["--role-accent"]: r.accent } as CSSProperties}
+      style={{ width: size, ["--av"]: `${size}px`, ["--role"]: r.color, ["--role-accent"]: r.accent } as CSSProperties}
     >
-      <Portrait />
+      <span className="role-avatar-face">
+        <Portrait />
+      </span>
     </span>
   );
 }
