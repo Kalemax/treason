@@ -2,22 +2,301 @@
    LOBBY — waiting room before the game starts, and the join-by-link form.
    ===================================================================== */
 
-.lobby-list {
-  list-style: none;
-  padding: 0;
+.eyebrow {
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
+  font-family: var(--font-display), serif;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--gold);
 }
 
-.lobby-list li {
+/* The game code, set like engraved brass tiles. */
+.code-plate {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-self: center;
+  justify-content: center;
+}
+
+.code-plate span {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.9rem;
+  border-radius: 7px;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: 1.7rem;
+  color: #2a1b06;
+  background: linear-gradient(180deg, #f8e3a0, var(--gold) 55%, #b98a2c);
+  border: 1px solid #f8e3a0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 3px 0 var(--gold-3), 0 6px 12px rgba(0, 0, 0, 0.4);
+}
+
+.code-plate.big span {
+  width: clamp(2.8rem, 15vw, 4rem);
+  height: clamp(3.5rem, 19vw, 5rem);
+  font-size: clamp(2rem, 11vw, 3.1rem);
+  border-radius: 9px;
+}
+
+.code-plate.big {
+  gap: clamp(0.35rem, 2vw, 0.6rem);
+}
+
+/* ---------- invite (JoinHere) ---------- */
+
+.invite {
+  text-align: center;
+  align-items: stretch;
+  padding: 1.6rem 1.3rem;
+  border-color: var(--line-strong);
+  animation: lobby-rise 0.5s var(--ease-out) both;
+}
+
+.invite-title {
+  font-size: 1.7rem;
+  margin: 0;
+  color: var(--gold-2);
+}
+
+.invite-sub {
+  margin: 0;
+}
+
+.invite label {
+  text-align: left;
+}
+
+/* ---------- lobby ---------- */
+
+.lobby {
+  max-width: 720px;
+  margin: 1.2rem auto 0;
   display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+  animation: lobby-rise 0.5s var(--ease-out) both;
+}
+
+@keyframes lobby-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.lobby-head {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  background: rgba(20, 7, 13, 0.45);
-  border: 1px solid var(--line);
-  padding: 0.55rem 0.8rem;
-  border-radius: var(--radius-sm);
+  gap: 0.8rem;
+  text-align: center;
+}
+
+.copy-btn {
+  min-width: 9.5rem;
+}
+
+.copy-btn.done {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+/* Felt table with the seats on it. */
+.lobby-table {
+  padding: 1rem;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--felt-hi), var(--felt) 55%, var(--felt-lo) 100%);
+  border: 6px solid var(--wood);
+  box-shadow:
+    0 0 0 2px var(--gold-3),
+    inset 0 0 40px rgba(0, 0, 0, 0.45),
+    var(--shadow-2);
+}
+
+.seats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.seat {
+  --hue: 20;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.8rem 0.5rem 0.7rem;
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.seat.filled {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-1);
+  animation: seat-in 0.4s var(--ease-spring) both;
+}
+
+.seat.filled.me {
+  border-color: var(--gold);
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--gold), 0 0 18px rgba(243, 213, 132, 0.22);
+}
+
+.seat.open {
+  border: 2px dashed rgba(243, 213, 132, 0.35);
+  background: rgba(0, 0, 0, 0.16);
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+  justify-content: center;
+  min-height: 7.4rem;
+}
+
+@keyframes seat-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+
+.avatar {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: #fff7e6;
+  background: radial-gradient(circle at 35% 28%, hsl(var(--hue) 55% 52%), hsl(var(--hue) 55% 26%));
+  border: 2px solid color-mix(in srgb, var(--gold) 75%, transparent);
+  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.3), 0 3px 8px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.avatar svg {
+  width: 1.6rem;
+  height: 1.6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.seat.open .avatar {
+  background: transparent;
+  border: 2px dashed rgba(243, 213, 132, 0.35);
+  box-shadow: none;
+  text-shadow: none;
+  color: rgba(243, 213, 132, 0.5);
+  font-weight: 600;
+}
+
+.seat-name {
+  max-width: 100%;
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.seat.open .seat-name {
+  font-weight: 400;
+  font-size: 0.82rem;
+  font-style: italic;
+}
+
+.seat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 1.1rem;
+}
+
+.seat-badges .badge {
+  margin-left: 0;
+  font-size: 0.62rem;
+  padding: 0.05rem 0.4rem;
+}
+
+.seat-kick {
+  margin-top: auto;
+}
+
+.seat.filled {
+  min-height: 8.6rem;
+}
+
+.seat-count {
+  margin: 0.8rem 0 0;
+  text-align: center;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+}
+
+/* ---------- actions ---------- */
+
+.lobby-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.lobby-actions .btn.big {
+  min-width: min(100%, 18rem);
+}
+
+.lobby-actions p {
+  margin: 0;
+}
+
+.waiting {
+  font-family: var(--font-display), serif;
+  color: var(--gold-2);
+  font-size: 1.1rem;
+}
+
+.dots::after {
+  content: "";
+  animation: dots 1.6s steps(4, end) infinite;
+}
+
+@keyframes dots {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75%,
+  100% {
+    content: "...";
+  }
+}
+
+@media (max-width: 520px) {
+  .seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lobby-table {
+    padding: 0.7rem;
+  }
 }
