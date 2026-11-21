@@ -1,0 +1,51 @@
+/* =====================================================================
+   FX — overlays and moments: challenge reveal, announcements, celebration.
+   ===================================================================== */
+
+.modal-backdrop.flash {
+  cursor: pointer;
+}
+
+.flash-body {
+  text-align: center;
+  max-width: 360px;
+}
+
+.flash-body h3 {
+  margin-top: 1rem;
+  font-size: 1.5rem;
+  color: var(--gold-2);
+}
+
+.flip-card {
+  width: 220px;
+  margin: 0 auto;
+  perspective: 900px;
+}
+
+.flip-inner {
+  position: relative;
+  aspect-ratio: 5 / 7;
+  transform-style: preserve-3d;
+  animation: flip 0.9s 0.25s ease-in-out both;
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.6));
+}
+
+.flip-front {
+  transform: rotateY(180deg);
+}
+
+@keyframes flip {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}

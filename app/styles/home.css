@@ -1,0 +1,63 @@
+/* =====================================================================
+   HOME — landing page: title, card fan, create / join form.
+   ===================================================================== */
+
+.home {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 2.5rem 16px 3rem;
+  text-align: center;
+}
+
+.tagline {
+  color: var(--muted);
+  margin: 0.3rem 0 1.5rem;
+}
+
+.fan {
+  position: relative;
+  height: 190px;
+  margin: 0 auto 1.5rem;
+}
+
+.fan-card {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 110px;
+  transform-origin: 50% 120%;
+  transform: translateX(calc(-50% + var(--i) * 34px)) rotate(calc(var(--i) * 9deg)) translateY(calc(var(--i) * var(--i) * 5px));
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
+}
+
+.home-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  text-align: left;
+}
+
+.divider {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.row input {
+  margin: 0;
+}
+
+.code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  font-weight: 700;
+  text-align: center;
+}

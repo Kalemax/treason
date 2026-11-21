@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CardArt } from "@/components/CardArt";
+import { CardFace } from "@/components/cards";
 import { createGameReq, joinGameReq, saveSeat } from "@/lib/client";
 import { ALL_ROLES } from "@/lib/roles";
 
@@ -42,7 +42,7 @@ export default function Home() {
       <div className="fan">
         {ALL_ROLES.map((r, i) => (
           <div key={r} className="fan-card" style={{ ["--i" as string]: i - 2 }}>
-            <CardArt role={r} />
+            <CardFace role={r} />
           </div>
         ))}
       </div>

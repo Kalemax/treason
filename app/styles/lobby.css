@@ -1,0 +1,23 @@
+/* =====================================================================
+   LOBBY — waiting room before the game starts, and the join-by-link form.
+   ===================================================================== */
+
+.lobby-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.lobby-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: rgba(20, 7, 13, 0.45);
+  border: 1px solid var(--line);
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm);
+}

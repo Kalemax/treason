@@ -1,0 +1,45 @@
+/* =====================================================================
+   TOP BAR — logo, game code, invite link, sound toggle, reference button.
+   ===================================================================== */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 0;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.code-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.code-chip strong {
+  color: var(--text);
+  letter-spacing: 0.2em;
+  font-size: 1.1rem;
+}
+
+/* The reference chart lives in the table sidebar on wide screens; the top-bar
+   button (which opens it as a sheet) is only needed once the sidebar is gone. */
+.topbar-ref-btn {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .topbar-ref-btn {
+    display: inline-flex;
+  }
+}

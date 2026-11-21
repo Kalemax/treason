@@ -1,0 +1,22 @@
+/* =====================================================================
+   COINS — the coin itself and a player's coin count / stack.
+   ===================================================================== */
+
+.coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+  color: var(--gold-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.coin {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe7a3, var(--gold) 55%, var(--gold-3));
+  box-shadow: 0 0 0 1px #6b4c12;
+}

@@ -1,0 +1,184 @@
+/* =====================================================================
+   TABLE — the in-game layout: opponents' seats, the centre of the table
+   (Court deck + prompt slot), your hand, and the sidebar.
+   ===================================================================== */
+
+.table-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-areas:
+    "opp side"
+    "center side"
+    "mine side";
+  gap: 1rem;
+  align-items: start;
+}
+
+.opponents {
+  grid-area: opp;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.seat {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.8rem;
+  min-width: 170px;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+
+button.seat {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seat.turn {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 24px rgba(216, 176, 79, 0.3);
+}
+
+.seat.out {
+  opacity: 0.55;
+}
+
+.seat.targetable {
+  border-color: var(--gold-2);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(243, 213, 132, 0.35);
+  animation: target-glow 1.3s ease-in-out infinite;
+}
+
+.seat.targetable:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.15);
+}
+
+@keyframes target-glow {
+  50% {
+    box-shadow: 0 0 0 2px var(--gold-2), 0 0 32px rgba(243, 213, 132, 0.6);
+  }
+}
+
+.seat-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.1rem;
+  margin-bottom: 0.3rem;
+}
+
+.seat-cards {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.center {
+  grid-area: center;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* The herald slot (latest announcement) stacked above the prompt. */
+.center-stack {
+  flex: 1;
+  min-width: 260px;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.table-herald {
+  min-height: 2rem;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+.court {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.court-deck {
+  width: 72px;
+  filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.6)) drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.35));
+}
+
+.my-area {
+  grid-area: mine;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.my-area.turn {
+  border-color: var(--gold);
+}
+
+.my-info h3 {
+  font-size: 1.2rem;
+}
+
+.my-cards {
+  align-items: flex-start;
+  display: flex;
+  gap: 1rem;
+}
+
+.sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  position: sticky;
+  top: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .table-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "opp"
+      "center"
+      "mine";
+  }
+  /* The chart is reachable from the top bar instead. */
+  .sidebar {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .seat {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+  .table-layout {
+    --card-sm: 52px;
+    --card-lg: 150px;
+  }
+  .court-deck {
+    width: 54px;
+  }
+  .my-cards {
+    gap: 0.6rem;
+  }
+}

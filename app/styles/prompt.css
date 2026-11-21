@@ -1,0 +1,103 @@
+/* =====================================================================
+   PROMPT — the centre panel that says what is happening and what you can
+   do about it: action picker, challenge / block / allow, exchange, winner.
+   ===================================================================== */
+
+.prompt {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+  padding: 1rem 1.1rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.prompt h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.prompt p {
+  margin: 0;
+}
+
+.prompt.winner h3 {
+  font-size: 1.8rem;
+  color: var(--gold-2);
+}
+
+.hint {
+  color: var(--gold-2);
+}
+
+.action-section {
+  width: 100%;
+  text-align: left;
+}
+
+.action-section h4 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin: 0 0 0.4rem;
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.btn.action {
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.6rem 0.5rem;
+}
+
+.action-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.action-sub {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.btn.role .action-sub {
+  color: color-mix(in srgb, var(--role-accent) 70%, white);
+}
+
+.btn.action.unavailable,
+.btn.action.unavailable:disabled {
+  background: rgba(20, 7, 13, 0.4);
+  border: 1px dashed rgba(243, 213, 132, 0.18);
+  color: #8d7780;
+  filter: grayscale(1);
+  opacity: 0.6;
+  box-shadow: none;
+}
+
+.btn.action.unavailable .action-sub {
+  color: #8d7780;
+}
+
+.btn.action.unavailable .role-icon {
+  opacity: 0.35;
+}
+
+.exchange-cards {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}

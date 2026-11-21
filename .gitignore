@@ -6,3 +6,6 @@ out
 .env
 *.tsbuildinfo
 next-env.d.ts
+.gstack
+.claude/worktrees
+/preview

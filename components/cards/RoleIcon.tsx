@@ -1,8 +1,9 @@
+import type { CSSProperties } from "react";
 import { ROLES, type Role } from "@/lib/roles";
+import { PORTRAITS } from "./portraits";
 
-// Original generated card art: one colour scheme and emblem per character.
-
-function Emblem({ role, accent, color }: { role: Role; accent: string; color: string }) {
+/** A character's emblem glyph, drawn in a 200x280 space (occupies roughly x 46-154, y 54-202). */
+export function Emblem({ role, accent, color }: { role: Role; accent: string; color: string }) {
   switch (role) {
     case "magnate":
       return (
@@ -60,12 +61,7 @@ function Emblem({ role, accent, color }: { role: Role; accent: string; color: st
     case "warden":
       return (
         <g>
-          <path
-            d="M100 64 L144 80 L139 136 Q126 172 100 186 Q74 172 61 136 L56 80 Z"
-            fill={accent}
-            stroke="#9a9384"
-            strokeWidth="3"
-          />
+          <path d="M100 64 L144 80 L139 136 Q126 172 100 186 Q74 172 61 136 L56 80 Z" fill={accent} stroke="#9a9384" strokeWidth="3" />
           <path d="M100 76 L134 88 L130 134 Q120 162 100 174 Q80 162 70 134 L66 88 Z" fill={color} />
           <circle cx="100" cy="114" r="12" fill={accent} />
           <path d="M94 120 L106 120 L110 150 L90 150 Z" fill={accent} />
@@ -74,37 +70,7 @@ function Emblem({ role, accent, color }: { role: Role; accent: string; color: st
   }
 }
 
-export function CardArt({ role, dim = false }: { role: Role; dim?: boolean }) {
-  const r = ROLES[role];
-  const id = `g-${role}`;
-  return (
-    <svg viewBox="0 0 200 280" className={`card-svg${dim ? " dim" : ""}`} role="img" aria-label={r.name}>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0.4" y2="1">
-          <stop offset="0" stopColor={r.color} />
-          <stop offset="1" stopColor="#0c0d12" />
-        </linearGradient>
-        <radialGradient id={`${id}-glow`} cx="0.5" cy="0.42" r="0.5">
-          <stop offset="0" stopColor={r.accent} stopOpacity="0.35" />
-          <stop offset="1" stopColor={r.accent} stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="200" height="280" rx="14" fill={`url(#${id})`} />
-      <rect width="200" height="280" rx="14" fill={`url(#${id}-glow)`} />
-      <path d="M22 236 L22 74 Q22 26 100 22 Q178 26 178 74 L178 236" fill="none" stroke={r.accent} strokeOpacity="0.45" strokeWidth="2" />
-      <path d="M30 236 L30 78 Q30 34 100 30 Q170 34 170 78 L170 236" fill="none" stroke={r.accent} strokeOpacity="0.2" strokeWidth="1" />
-      <Emblem role={role} accent={r.accent} color={r.color} />
-      <rect x="0" y="216" width="200" height="64" fill="#0c0d12" opacity="0.6" />
-      <path d="M14 222 L60 222 L52 232 L14 232 Z" fill={r.accent} />
-      <text x="100" y="258" textAnchor="middle" className="card-name" fill="#f4efe6">
-        {r.name.toUpperCase()}
-      </text>
-      <rect x="1" y="1" width="198" height="278" rx="13" fill="none" stroke="#000" strokeOpacity="0.5" strokeWidth="2" />
-    </svg>
-  );
-}
-
-/** Just the character's emblem, for small inline use (buttons, reference table). */
+/** Tiny emblem glyph for inline use next to text (buttons, chips). */
 export function RoleIcon({ role }: { role: Role }) {
   const r = ROLES[role];
   return (
@@ -114,19 +80,17 @@ export function RoleIcon({ role }: { role: Role }) {
   );
 }
 
-export function CardBack() {
+/** Circular medallion showing the character's face, cropped from the card portrait. Best at 28px and up. */
+export function RoleAvatar({ role, size = 32 }: { role: Role; size?: number }) {
+  const r = ROLES[role];
+  const Portrait = PORTRAITS[role];
   return (
-    <svg viewBox="0 0 200 280" className="card-svg" role="img" aria-label="Face-down card">
-      <defs>
-        <pattern id="back-pat" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="20" height="20" fill="#1a1620" />
-          <rect width="10" height="10" fill="#221c2a" />
-        </pattern>
-      </defs>
-      <rect width="200" height="280" rx="14" fill="url(#back-pat)" />
-      <rect x="12" y="12" width="176" height="256" rx="10" fill="none" stroke="#c9a24a" strokeOpacity="0.6" strokeWidth="2" />
-      <circle cx="100" cy="140" r="42" fill="#14111a" stroke="#c9a24a" strokeWidth="2.5" />
-      <path d="M78 120 L122 120 L122 128 L104 128 L104 166 L96 166 L96 128 L78 128 Z" fill="#c9a24a" />
-    </svg>
+    <span
+      className="role-avatar"
+      title={r.name}
+      style={{ width: size, ["--role"]: r.color, ["--role-accent"]: r.accent } as CSSProperties}
+    >
+      <Portrait />
+    </span>
   );
 }

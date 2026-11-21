@@ -14,6 +14,8 @@ export type ActionType =
 
 export interface RoleInfo {
   name: string;
+  /** Flavour line for the card and anywhere a character is introduced. No rules meaning. */
+  epithet: string;
   action?: string;
   block?: string;
   color: string;
@@ -23,6 +25,7 @@ export interface RoleInfo {
 export const ROLES: Record<Role, RoleInfo> = {
   magnate: {
     name: "Magnate",
+    epithet: "Master of the Treasury",
     action: "Tax: take 3 coins from the Treasury.",
     block: "Blocks Foreign Aid.",
     color: "#5b2a86",
@@ -30,12 +33,14 @@ export const ROLES: Record<Role, RoleInfo> = {
   },
   shade: {
     name: "Shade",
+    epithet: "Knife in the Dark",
     action: "Assassinate: pay 3 coins, target loses an influence.",
     color: "#22232b",
     accent: "#e0413a",
   },
   corsair: {
     name: "Corsair",
+    epithet: "Scourge of the Coast",
     action: "Steal: take 2 coins from another player.",
     block: "Blocks stealing.",
     color: "#173f6b",
@@ -43,6 +48,7 @@ export const ROLES: Record<Role, RoleInfo> = {
   },
   envoy: {
     name: "Envoy",
+    epithet: "Voice of the Crown",
     action: "Exchange: draw 2 from the Court, return 2.",
     block: "Blocks stealing.",
     color: "#2f5a2a",
@@ -50,6 +56,7 @@ export const ROLES: Record<Role, RoleInfo> = {
   },
   warden: {
     name: "Warden",
+    epithet: "Shield of the Court",
     block: "Blocks assassination.",
     color: "#7a1730",
     accent: "#e9e3d6",

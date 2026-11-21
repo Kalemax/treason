@@ -20,7 +20,9 @@ General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 
 - `lib/roles.ts` — characters, actions, costs, who can block what, starting coins, player limits.
 - `lib/engine.ts` — the turn/challenge/block state machine (server only).
 - `lib/view.ts` — what each player is allowed to see.
-- `components/CardArt.tsx` — generated card art.
+- `components/cards/` — the cards: frame (`CardFace`), back (`CardBack`), and one illustrated portrait per character in `portraits/` (see the README there).
+- `components/game/` — the screens: table, seats, prompt, reference chart, lobby. `components/GameClient.tsx` only owns polling and state.
+- `app/styles/` — one stylesheet per area; `theme.css` holds the palette and shared primitives.
 - `tests/engine.test.ts` — rules tests (`npm test`).
 
 ## Running locally
@@ -31,6 +33,8 @@ npm run dev
 ```
 
 Without Redis env vars the server keeps games in memory, which is fine for local play.
+
+UI previews (development only): `/dev` lists every table and lobby state rendered from fixtures in `lib/devFixtures.ts`, and `/dev/cards` shows all card and coin art at every size. `npm run gallery` writes the same art gallery to `preview/gallery.html` without a dev server.
 
 ## Deploying
 

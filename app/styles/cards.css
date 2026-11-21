@@ -1,0 +1,240 @@
+/* =====================================================================
+   CARDS — the playing card: face frame, back, and the PlayingCard wrapper
+   (sizes, pickable / selected / lost states), plus RoleIcon / RoleAvatar.
+   ===================================================================== */
+
+/* ---------- PlayingCard wrapper ---------- */
+
+.pcard {
+  position: relative;
+  display: block;
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  border-radius: 5% / 3.6%;
+  transition: transform 0.18s var(--ease-out), box-shadow 0.18s;
+}
+
+/* Sizes. Override the variables on any ancestor to resize cards for a layout. */
+.pcard-sm {
+  width: var(--card-sm, 64px);
+}
+.pcard-md {
+  width: var(--card-md, 112px);
+}
+.pcard-lg {
+  width: var(--card-lg, 196px);
+}
+.pcard-xl {
+  width: var(--card-xl, 250px);
+}
+.pcard-fluid {
+  width: 100%;
+}
+
+button.pcard:not(:disabled) {
+  cursor: pointer;
+}
+
+.pcard.pickable {
+  box-shadow: 0 0 0 2px var(--gold);
+  animation: card-glow 1.4s ease-in-out infinite;
+}
+
+.pcard.pickable:hover {
+  transform: translateY(-6px);
+}
+
+.pcard.selected {
+  box-shadow: 0 0 0 3px var(--ok), 0 0 18px rgba(98, 194, 124, 0.6);
+  animation: none;
+  transform: translateY(-6px);
+}
+
+@keyframes card-glow {
+  50% {
+    box-shadow: 0 0 0 2px var(--gold-2), 0 0 20px rgba(243, 213, 132, 0.6);
+  }
+}
+
+.lost-tag {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  line-height: 1;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: clamp(0.5rem, 9cqi, 1.3rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ff8d83;
+  border: 2px solid var(--danger);
+  padding: 0.2em 0.6em;
+  border-radius: 6px;
+  background: rgba(20, 4, 8, 0.7);
+  pointer-events: none;
+}
+
+/* ---------- card face ---------- */
+
+.cardface {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: 5% / 3.6%;
+  overflow: hidden;
+  line-height: 1.25;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--role) 80%, white), var(--role) 40%, #150d12 120%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}
+
+.cardface.dim {
+  filter: grayscale(0.85) brightness(0.55);
+}
+
+/* Brass inner frame */
+.cardface::after {
+  content: "";
+  position: absolute;
+  inset: 2.6cqi;
+  border: 0.8cqi solid var(--gold);
+  border-radius: 3cqi;
+  box-shadow: inset 0 0 0 0.4cqi rgba(0, 0, 0, 0.55), 0 0 0 0.4cqi rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.cardface-art {
+  position: absolute;
+  inset: 3.4cqi 3.4cqi auto 3.4cqi;
+  height: 88cqi;
+  border-radius: 2.4cqi 2.4cqi 0 0;
+  overflow: hidden;
+  background: var(--role);
+}
+
+.cardface-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cardface-name {
+  position: absolute;
+  left: 3.4cqi;
+  right: 3.4cqi;
+  top: 85cqi;
+  height: 13cqi;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  font-size: 8.2cqi;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff7e2;
+  text-shadow: 0 0.4cqi 0 rgba(0, 0, 0, 0.6);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--role) 70%, black), color-mix(in srgb, var(--role) 92%, white));
+  border-block: 0.7cqi solid var(--role-accent);
+}
+
+.cardface-text {
+  position: absolute;
+  left: 3.4cqi;
+  right: 3.4cqi;
+  top: 98cqi;
+  bottom: 3.4cqi;
+  border-radius: 0 0 2.4cqi 2.4cqi;
+  padding: 2cqi 4.5cqi;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.6cqi;
+  text-align: center;
+  font-size: clamp(8.5px, 5.4cqi, 15px);
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--parchment), var(--parchment-2));
+}
+
+.cardface-text p {
+  margin: 0;
+}
+
+.cardface-text strong {
+  font-family: var(--font-display), serif;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cardface-text .block {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+/* Compact: too small to read rules text — the portrait fills the card. */
+@container (max-width: 129px) {
+  .cardface-text {
+    display: none;
+  }
+  .cardface-art {
+    height: auto;
+    bottom: 3.4cqi;
+    border-radius: 2.4cqi;
+  }
+  .cardface-name {
+    top: auto;
+    bottom: 3.4cqi;
+    height: 20cqi;
+    font-size: 11.5cqi;
+    letter-spacing: 0.08em;
+    border-bottom: none;
+    border-radius: 0 0 2.4cqi 2.4cqi;
+  }
+}
+
+/* ---------- card back ---------- */
+
+.cardback {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 7;
+  border-radius: 5% / 3.6%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- small role marks ---------- */
+
+.role-icon {
+  width: 16px;
+  height: 22px;
+  flex: none;
+}
+
+/* Circular crop of a character portrait's face. */
+.role-avatar {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--role);
+  box-shadow: 0 0 0 1.5px var(--role-accent), 0 1px 3px rgba(0, 0, 0, 0.5);
+  vertical-align: middle;
+}
+
+.role-avatar svg {
+  position: absolute;
+  width: 200%;
+  height: 250%;
+  left: -50%;
+  top: -20%;
+}

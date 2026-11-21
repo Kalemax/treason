@@ -1,0 +1,107 @@
+/* =====================================================================
+   REFERENCE CHART — the always-visible rules chart (sidebar + sheet).
+   ===================================================================== */
+
+.reference-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.reference-toggle {
+  align-self: flex-end;
+}
+
+.reference-card {
+  background: linear-gradient(180deg, var(--parchment), var(--parchment-2));
+  color: var(--ink);
+  padding: 0.9rem 0.9rem 1rem;
+  border: 2px solid #b9a67a;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+}
+
+.reference-card h2 {
+  font-size: 1.3rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-align: center;
+  margin: 0;
+}
+
+.ref-sub {
+  text-align: center;
+  margin: 0.2rem 0 0.7rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.reference-card .muted {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-style: italic;
+}
+
+.ref-table-wrap {
+  overflow-x: auto;
+}
+
+.ref-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  font-size: 0.78rem;
+}
+
+.ref-table th {
+  font-family: var(--font-display), serif;
+  text-align: center;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.74rem;
+}
+
+.ref-table td {
+  background: rgba(255, 255, 255, 0.5);
+  text-align: center;
+  padding: 0.4rem 0.35rem;
+  font-weight: 600;
+}
+
+.ref-table td:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.ref-table td:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.ref-effect em {
+  display: block;
+  font-weight: 400;
+  font-size: 0.72rem;
+}
+
+.ref-role {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #fff;
+  padding: 0.25rem 0.4rem;
+  border-radius: 5px;
+  border-left: 4px solid;
+  font-family: var(--font-display), serif;
+  font-size: 0.74rem;
+}
+
+.ref-x,
+.ref-dash {
+  color: #4a3c30;
+}
+
+/* When shown as a sheet from the top bar on narrow screens */
+.modal.reference-sheet {
+  background: none;
+  border: none;
+  box-shadow: none;
+  max-width: 560px;
+}
