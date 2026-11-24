@@ -27,7 +27,7 @@ export interface RoleInfo {
  * coins (see `spoils` on ACTIONS). Card text, the reference, the prompts and lib/variant.ts all
  * follow it, so flipping this one line is the whole difference between the two builds.
  */
-export const SHADE_SPOILS: boolean = false;
+export const SHADE_SPOILS: boolean = true;
 
 export const ROLES: Record<Role, RoleInfo> = {
   magnate: {
