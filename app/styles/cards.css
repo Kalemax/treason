@@ -586,6 +586,12 @@ button.pcard:focus-visible {
     letter-spacing: 0.03em;
     text-indent: 0.03em;
   }
+  /* Ten-letter names (Castellan, Changeling) on a small card. */
+  .cardface[data-long] .cf-name {
+    font-size: 10.2cqi;
+    letter-spacing: 0;
+    text-indent: 0;
+  }
   .cf-corner {
     transform: scale(1.25);
   }

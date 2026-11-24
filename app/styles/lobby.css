@@ -300,3 +300,172 @@
     padding: 0.7rem;
   }
 }
+
+/* ---------- The Rival Court: choosing the five characters ---------- */
+
+.court-picker {
+  padding: 0.9rem 1rem 1rem;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-1);
+}
+
+.court-picker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.7rem;
+}
+
+.court-picker-head h2 {
+  margin: 0;
+  font-family: var(--font-display), serif;
+  font-size: 1.1rem;
+  letter-spacing: 0.06em;
+  color: var(--gold-2);
+}
+
+.court-picker-head p {
+  margin: 0.15rem 0 0;
+}
+
+.court-presets {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.court-presets .btn.on {
+  border-color: var(--gold);
+  color: var(--gold-2);
+}
+
+.court-seats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.court-seat {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.court-seat-name {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-display), serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+  color: var(--gold-2);
+}
+
+.court-seat-name small {
+  font-family: var(--font-body), sans-serif;
+  font-weight: 500;
+  font-size: 0.68rem;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.court-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.court-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.3rem 0.55rem 0.3rem 0.3rem;
+  border-radius: 999px;
+  text-align: left;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(243, 213, 132, 0.18);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    opacity 0.2s;
+  font: inherit;
+}
+
+.court-option:not(.on) .role-avatar {
+  filter: grayscale(0.7) brightness(0.8);
+}
+
+.court-option.on {
+  color: var(--text);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--role) 75%, black), color-mix(in srgb, var(--role) 35%, var(--panel)));
+  border-color: var(--role-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--role-accent) 45%, transparent);
+}
+
+.court-option:disabled {
+  cursor: default;
+}
+
+.court-option:disabled:not(.on) {
+  opacity: 0.5;
+}
+
+.court-option:not(:disabled):not(.on):hover {
+  border-color: var(--line-strong);
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.court-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.court-option-text strong {
+  font-family: var(--font-display), serif;
+  font-size: 0.88rem;
+  letter-spacing: 0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.court-option-text small {
+  font-size: 0.68rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.court-option.on .court-option-text small {
+  color: var(--role-accent);
+}
+
+@media (max-width: 520px) {
+  .court-picker {
+    padding: 0.75rem 0.6rem 0.8rem;
+  }
+  .court-seat {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+  .court-seat-name {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+  .court-option {
+    gap: 0.35rem;
+  }
+}

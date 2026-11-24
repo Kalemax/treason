@@ -26,7 +26,7 @@ export function CardGallery() {
       <style>{CSS}</style>
 
       <section id="lineup">
-        <h2>The five characters, in hand (lg)</h2>
+        <h2>The ten characters, in hand (lg): classics, then rivals</h2>
         <div className="g-row g-felt">
           {ALL_ROLES.map((r) => (
             <PlayingCard key={r} role={r} size="lg" />

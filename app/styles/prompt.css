@@ -1209,3 +1209,26 @@
     text-overflow: clip;
   }
 }
+
+/* =====================================================================
+   THE RIVAL COURT: antidote at turn start, Masquerade card choice
+   ===================================================================== */
+
+.prompt-antidote,
+.prompt-masquerade {
+  --prompt-glow: var(--role-accent);
+}
+
+.prompt-antidote.is-me,
+.prompt-masquerade.is-me {
+  border-color: color-mix(in srgb, var(--role-accent) 65%, var(--gold));
+}
+
+.antidote-mark {
+  display: inline-flex;
+  margin-bottom: 0.2rem;
+}
+
+.prompt-antidote .respond-btn {
+  max-width: 15rem;
+}

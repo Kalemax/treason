@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { challengeRisk, chooseMove, holdChance, lieProbability, pendingBots, runBots, suspicion } from "../lib/bots";
 import { dossierOf } from "../lib/dossier";
 import { addBot, applyMove, createGame, isAlive, type Game, type Player } from "../lib/engine";
-import { ACTIONS, type Role } from "../lib/roles";
+import { ACTIONS, CLASSIC_COURT, type Role } from "../lib/roles";
 import { viewFor } from "../lib/view";
 
-function botGame(n: number): Game {
+/** A bot-only game. Without `court` it plays whatever random court a new lobby starts with. */
+function botGame(n: number, court?: Role[]): Game {
   const { game: g } = createGame("BOTS", "Host");
+  if (court) g.court = [...court];
   for (let i = 0; i < n; i++) addBot(g);
   applyMove(g, g.hostId, { type: "start" });
   // Turn the human into a bot too so bots play alone.
@@ -24,7 +26,7 @@ test("bots are named, flagged, and not dropped as idle", () => {
 });
 
 test("lie probability is 1 when every copy is accounted for", () => {
-  const g = botGame(1);
+  const g = botGame(1, CLASSIC_COURT);
   const [a, b] = g.players;
   a.cards = [
     { role: "magnate", revealed: false },
@@ -38,7 +40,7 @@ test("lie probability is 1 when every copy is accounted for", () => {
 });
 
 test("lie probability with no information is plain card counting", () => {
-  const g = botGame(1);
+  const g = botGame(1, CLASSIC_COURT);
   const [a, b] = g.players;
   a.cards = [
     { role: "envoy", revealed: false },
@@ -82,6 +84,7 @@ const has = (p: Player, r: Role) => p.cards.some((c) => !c.revealed && c.role ==
 /** A 3-player game where P0 (to move) and the others are all bots with a neutral temperament. */
 function table(): { g: Game; ps: Player[] } {
   const { game: g } = createGame("READ", "P0");
+  g.court = [...CLASSIC_COURT];
   addBot(g);
   addBot(g);
   g.lastWinnerId = g.players[0].id;
@@ -166,7 +169,7 @@ test("bots bluff, and they call bluffs more than they call the truth", () => {
   let bluffs = 0;
   const called = { bluff: [0, 0], truth: [0, 0] }; // [times called, claims]
   for (let i = 0; i < 300; i++) {
-    const g = botGame(3);
+    const g = botGame(3, CLASSIC_COURT);
     let open: "bluff" | "truth" | null = null;
     let steps = 0;
     while (g.phase.type !== "ended" && ++steps < 2000) {

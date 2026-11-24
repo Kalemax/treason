@@ -1,7 +1,7 @@
 // Hand-written game views for the /dev preview pages (development only). They let every
 // screen and phase be seen without playing a real game into that state.
 import type { LogEntry } from "./engine";
-import type { Role } from "./roles";
+import { CLASSIC_COURT, type Role } from "./roles";
 import type { GameView, PublicCard, PublicPhase, PublicPlayer } from "./view";
 
 const up = (role: Role): PublicCard => ({ role, revealed: false });
@@ -54,8 +54,38 @@ function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
     lastWinnerId: null,
     flash: null,
     you: { actions: [], canChallenge: false, blockOptions: [] },
+    court: CLASSIC_COURT,
     ...over,
   };
+}
+
+// ---- The Rival Court ----
+
+const MIXED_COURT: Role[] = ["usurer", "shade", "castellan", "corsair", "changeling"];
+
+const RIVAL_LOG: LogEntry[] = [
+  { id: 1, text: "The Court: Usurer, Poisoner, Castellan, Brigand, Changeling." },
+  { id: 2, text: "The game begins. Rowan goes first." },
+  { id: 3, text: "Rowan claims Usurer to Collect." },
+  { id: 4, text: "Rowan collects on the ruin of others (+3)." },
+  { id: 5, text: "Isolde claims Poisoner and pays 2 to poison Cassius." },
+  { id: 6, text: "Cassius is poisoned: at the start of their turn, pay 3 or lose an influence." },
+  { id: 7, text: "Bram claims Brigand to waylay Fenwick the Unready." },
+];
+
+/** The six-seat table with rival cards: Cassius poisoned (or me, with `mePoisoned`). */
+const rivalSix = (myCoins = 5, mePoisoned = false, myCards: PublicCard[] = [up("usurer"), up("changeling")]): PublicPlayer[] => [
+  { ...player(ME, "Rowan", myCoins, myCards), ...(mePoisoned ? { poisoned: true } : {}) },
+  player(ISOLDE, "Isolde", 3, [down, down]),
+  player(BRAM, "Bram", 7, [down, lost("poisoner")], true),
+  { ...player(CASSIUS, "Cassius", 2, [down, down]), ...(mePoisoned ? {} : { poisoned: true }) },
+  player(ODETTE, "Odette", 0, [lost("castellan"), lost("brigand")], true),
+  player(FENWICK, "Fenwick the Unready", 9, [down, down]),
+];
+
+/** A view in the all-rivals court. */
+function rival(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
+  return view(phase, { court: ["usurer", "poisoner", "castellan", "brigand", "changeling"], players: rivalSix(), log: RIVAL_LOG, ...over });
 }
 
 /** Every in-game state worth looking at. Keys are used as ?s=<key> on /dev/table. */
@@ -217,6 +247,129 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       },
     ),
   },
+
+  // ---- The Rival Court ----
+  rivalTurn: {
+    label: "Rivals: my turn, all five rivals in play (Cassius poisoned)",
+    view: rival(
+      { type: "action" },
+      { you: { actions: ["income", "foreignAid", "collect", "poison", "waylay", "masquerade"], canChallenge: false, blockOptions: [] } },
+    ),
+  },
+  mixedTurn: {
+    label: "Rivals: my turn, a mixed court (Usurer, Shade, Castellan, Corsair, Changeling)",
+    view: view(
+      { type: "action" },
+      {
+        court: MIXED_COURT,
+        players: six(5, [up("usurer"), up("castellan")]).map((p) =>
+          p.id === ODETTE ? { ...p, cards: [lost("castellan"), lost("changeling")] } : p,
+        ),
+        you: { actions: ["income", "foreignAid", "collect", "assassinate", "steal", "masquerade"], canChallenge: false, blockOptions: [] },
+      },
+    ),
+  },
+  respondCollect: {
+    label: "Rivals: someone claims Usurer to Collect",
+    view: rival(
+      { type: "respondAction", act: { type: "collect", actorId: BRAM }, awaiting: [ME, ISOLDE, CASSIUS, FENWICK], challengeAllowed: true },
+      { currentPlayerId: BRAM, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  respondPoison: {
+    label: "Rivals: I am being poisoned (challenge / block with Castellan / allow)",
+    view: rival(
+      { type: "respondAction", act: { type: "poison", actorId: ISOLDE, targetId: ME }, awaiting: [ME, BRAM, FENWICK], challengeAllowed: true },
+      { currentPlayerId: ISOLDE, you: { actions: [], canChallenge: true, blockOptions: ["castellan"] } },
+    ),
+  },
+  antidoteMe: {
+    label: "Rivals: I am poisoned at the start of my turn (pay 3 / lose a card)",
+    view: rival({ type: "antidote", playerId: ME }, { players: rivalSix(5, true) }),
+  },
+  antidoteOther: {
+    label: "Rivals: someone else is choosing the antidote",
+    view: rival({ type: "antidote", playerId: CASSIUS }, { currentPlayerId: CASSIUS }),
+  },
+  respondCoup: {
+    label: "Rivals: I am Couped with 6 coins (ransom with Castellan / take the Coup)",
+    view: rival(
+      { type: "respondAction", act: { type: "coup", actorId: FENWICK, targetId: ME }, awaiting: [ME], challengeAllowed: false },
+      { players: rivalSix(6), currentPlayerId: FENWICK, you: { actions: [], canChallenge: false, blockOptions: ["castellan"] } },
+    ),
+  },
+  ransomChallenge: {
+    label: "Rivals: my Coup was ransomed (challenge the Castellan / allow)",
+    view: rival(
+      {
+        type: "respondBlock",
+        act: { type: "coup", actorId: ME, targetId: FENWICK },
+        block: { blockerId: FENWICK, role: "castellan" },
+        awaiting: [ME, ISOLDE, BRAM, CASSIUS],
+      },
+      { players: rivalSix(0), you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  ransomOther: {
+    label: "Rivals: someone else is deciding whether to ransom",
+    view: rival(
+      { type: "respondAction", act: { type: "coup", actorId: ISOLDE, targetId: FENWICK }, awaiting: [FENWICK], challengeAllowed: false },
+      { currentPlayerId: ISOLDE },
+    ),
+  },
+  respondWaylay: {
+    label: "Rivals: I am being waylaid (block with Brigand or Changeling)",
+    view: rival(
+      { type: "respondAction", act: { type: "waylay", actorId: CASSIUS, targetId: ME }, awaiting: [ME], challengeAllowed: false },
+      { players: rivalSix(7), currentPlayerId: CASSIUS, you: { actions: [], canChallenge: false, blockOptions: ["brigand", "changeling"] } },
+    ),
+  },
+  respondMasquerade: {
+    label: "Rivals: someone masquerades with me",
+    view: rival(
+      { type: "respondAction", act: { type: "masquerade", actorId: ISOLDE, targetId: ME }, awaiting: [ME, BRAM, CASSIUS, FENWICK], challengeAllowed: true },
+      { currentPlayerId: ISOLDE, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  masqueradeMe: {
+    label: "Rivals: Masquerade, choose the card to give",
+    view: rival({ type: "masquerade", act: { type: "masquerade", actorId: ME, targetId: ISOLDE } }),
+  },
+  masqueradeOther: {
+    label: "Rivals: someone else is choosing a card to trade",
+    view: rival({ type: "masquerade", act: { type: "masquerade", actorId: CASSIUS, targetId: FENWICK } }, { currentPlayerId: CASSIUS }),
+  },
+  afterMasquerade: {
+    label: "Rivals: just after my Masquerade (what I got, and the card I know Isolde holds)",
+    view: rival(
+      { type: "action" },
+      {
+        currentPlayerId: ISOLDE,
+        players: rivalSix(5, false, [up("usurer"), up("poisoner")]),
+        log: [...RIVAL_LOG, { id: 8, text: "Rowan claims Changeling to masquerade with Isolde." }, { id: 9, text: "Rowan trades a card with Isolde." }],
+        you: {
+          actions: [],
+          canChallenge: false,
+          blockOptions: [],
+          known: [{ playerId: ISOLDE, cardIndex: 1, role: "changeling" }],
+          swap: { id: 9, withId: ISOLDE, gave: "changeling", got: "poisoner" },
+        },
+      },
+    ),
+  },
+  rivalEnded: {
+    label: "Rivals: game over, I won",
+    view: rival(
+      { type: "ended", winnerId: ME },
+      {
+        players: [
+          player(ME, "Rowan", 6, [up("castellan"), lost("brigand")]),
+          player(ISOLDE, "Isolde", 0, [lost("poisoner"), lost("usurer")]),
+          player(BRAM, "Bram", 0, [lost("changeling"), lost("castellan")], true),
+        ],
+      },
+    ),
+  },
 };
 
 const lobbyPlayers = (n: number): PublicPlayer[] =>
@@ -235,6 +388,17 @@ export const LOBBY_FIXTURES: Record<string, { label: string; view: GameView }> =
   alone: { label: "Host, alone", view: view({ type: "lobby" }, { players: lobbyPlayers(1), currentPlayerId: null }) },
   full: { label: "Host, full table", view: view({ type: "lobby" }, { players: lobbyPlayers(6), currentPlayerId: null, lastWinnerId: ISOLDE }) },
   guest: { label: "Guest, 3 players", view: view({ type: "lobby" }, { players: lobbyPlayers(3), hostId: ISOLDE, currentPlayerId: null }) },
+  hostMixed: {
+    label: "Host, a mixed court",
+    view: view({ type: "lobby" }, { players: lobbyPlayers(4), currentPlayerId: null, court: MIXED_COURT }),
+  },
+  guestRivals: {
+    label: "Guest, the host picked all rivals",
+    view: view(
+      { type: "lobby" },
+      { players: lobbyPlayers(3), hostId: ISOLDE, currentPlayerId: null, court: ["usurer", "poisoner", "castellan", "brigand", "changeling"] },
+    ),
+  },
 };
 
 export const DEMO_FLASH = { id: 1, playerId: ISOLDE, role: "magnate" as Role };

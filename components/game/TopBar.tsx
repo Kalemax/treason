@@ -62,7 +62,7 @@ export function TopBar({ view, inGame }: { view: GameView; inGame: boolean }) {
         )}
         <SoundToggle />
       </div>
-      {refOpen && <ReferenceSheet onClose={() => setRefOpen(false)} />}
+      {refOpen && <ReferenceSheet court={view.court} onClose={() => setRefOpen(false)} />}
     </header>
   );
 }

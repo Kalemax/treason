@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
-import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
+import { ACTIONS, CLASSIC_COURT, MUST_COUP_AT, RANSOM_PRICE, ROLES, SEAT_INFO, seatOrder, type Role } from "@/lib/roles";
 import { VARIANT } from "@/lib/variant";
+import { ACTION_EFFECT, actionOf, blockedByText, blocksText } from "./shared";
 
 interface Entry {
   role?: Role;
@@ -17,19 +18,35 @@ interface Entry {
   blockedBy?: string;
 }
 
-const GENERAL: Entry[] = [
-  { badge: "+1", action: "Income", effect: "Take 1 coin" },
-  { badge: "+2", action: "Foreign Aid", effect: "Take 2 coins", blockedBy: "Magnate" },
-  { badge: "7", action: "Coup", cost: "Pay 7", effect: "Target loses an influence" },
-];
+function generalEntries(court: Role[]): Entry[] {
+  return [
+    { badge: "+1", action: "Income", effect: ACTION_EFFECT.income },
+    { badge: "+2", action: "Foreign Aid", effect: ACTION_EFFECT.foreignAid, blockedBy: blockedByText("foreignAid", court) },
+    { badge: "7", action: "Coup", cost: "Pay 7", effect: ACTION_EFFECT.coup, blockedBy: blockedByText("coup", court) },
+  ];
+}
 
-const CHARACTERS: Entry[] = [
-  { role: "magnate", action: "Tax", effect: "Take 3 coins", blocks: "Foreign Aid" },
-  { role: "shade", action: "Assassinate", cost: "Pay 3", effect: "Target loses an influence", blockedBy: "Warden" },
-  { role: "envoy", action: "Exchange", effect: "Swap cards with the deck", blocks: "stealing" },
-  { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Envoy" },
-  { role: "warden", action: "No action", blocks: "assassination" },
-];
+/** One row per character in play, in seat order. */
+function characterEntries(court: Role[]): Entry[] {
+  return seatOrder(court).map((role) => {
+    const a = actionOf(role);
+    const blocks = blocksText(role, court);
+    if (a) {
+      const cost = ACTIONS[a].cost;
+      return {
+        role,
+        action: ACTIONS[a].label,
+        cost: cost ? `Pay ${cost}` : undefined,
+        effect: ACTION_EFFECT[a],
+        blocks,
+        blockedBy: blockedByText(a, court),
+      };
+    }
+    if (role === "castellan")
+      return { role, action: "Ransom", cost: `Pay ${RANSOM_PRICE}`, effect: "Turn away a Coup aimed at you", blocks };
+    return { role, action: "No action", blocks };
+  });
+}
 
 function Row({ e }: { e: Entry }) {
   const info = e.role ? ROLES[e.role] : undefined;
@@ -37,7 +54,7 @@ function Row({ e }: { e: Entry }) {
     ? ({ "--role": info.color, "--role-accent": info.accent } as CSSProperties)
     : undefined;
   return (
-    <li className={`ref-row${info ? " is-role" : ""}${e.role === "warden" ? " no-action" : ""}`} style={style}>
+    <li className={`ref-row${info ? " is-role" : ""}${e.action === "No action" ? " no-action" : ""}`} style={style}>
       <span className="ref-medal" aria-hidden={!!e.role}>
         {e.role ? <RoleAvatar role={e.role} size={36} /> : <b>{e.badge}</b>}
       </span>
@@ -45,6 +62,7 @@ function Row({ e }: { e: Entry }) {
         <div className="ref-head">
           <span className="ref-action">{e.action}</span>
           {info && <span className="ref-char">{info.name}</span>}
+          {info && <span className="ref-seat">{SEAT_INFO[info.seat].name}</span>}
           {e.cost && <span className="ref-cost">{e.cost}</span>}
         </div>
         <div className="ref-detail">
@@ -68,8 +86,8 @@ function Row({ e }: { e: Entry }) {
   );
 }
 
-/** The rules at a glance: every action, its effect, and what counters it. */
-export function ReferenceChart() {
+/** The rules at a glance: every action in this court, its effect, and what counters it. */
+export function ReferenceChart({ court = CLASSIC_COURT }: { court?: Role[] }) {
   return (
     <section className="reference-card" aria-label="Rules reference">
       <header className="ref-title">
@@ -78,25 +96,21 @@ export function ReferenceChart() {
           Take one action per turn. <span>{MUST_COUP_AT}+ coins: you must Coup.</span>
         </p>
       </header>
-      {VARIANT.rules.length > 0 && (
-        <>
-          <h3 className="ref-group">{VARIANT.name}</h3>
-          <ul className="ref-house">
-            {VARIANT.rules.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </>
-      )}
+      {/* Each character's rules are in its row below; here, only what applies to all of them. */}
+      <h3 className="ref-group">{VARIANT.name}</h3>
+      <p className="ref-house ref-seats">
+        Five characters in play, one per seat. Blocks go by seat: the <b>Coin</b> blocks Foreign Aid, the <b>Shield</b> blocks
+        killing, the <b>Hand</b> and the <b>Whisper</b> block theft.
+      </p>
       <h3 className="ref-group">Anyone may</h3>
       <ul className="ref-list">
-        {GENERAL.map((e) => (
+        {generalEntries(court).map((e) => (
           <Row key={e.action} e={e} />
         ))}
       </ul>
-      <h3 className="ref-group">By character</h3>
+      <h3 className="ref-group">In this Court</h3>
       <ul className="ref-list">
-        {CHARACTERS.map((e) => (
+        {characterEntries(court).map((e) => (
           <Row key={e.action + (e.role ?? "")} e={e} />
         ))}
       </ul>
@@ -107,7 +121,7 @@ export function ReferenceChart() {
 const HIDE_KEY = "treason:hideReference";
 
 /** The chart as it sits in the table sidebar: shown by default, can be tucked away. */
-export function ReferencePanel() {
+export function ReferencePanel({ court }: { court?: Role[] }) {
   const [open, setOpen] = useState(true);
   useEffect(() => {
     try {
@@ -131,13 +145,13 @@ export function ReferencePanel() {
       <button className="btn tiny ghost reference-toggle" onClick={toggle} aria-expanded={open}>
         {open ? "Hide" : "Show"} reference
       </button>
-      {open && <ReferenceChart />}
+      {open && <ReferenceChart court={court} />}
     </div>
   );
 }
 
 /** The chart as a dismissible sheet, opened from the top bar on screens too narrow for the sidebar. */
-export function ReferenceSheet({ onClose }: { onClose: () => void }) {
+export function ReferenceSheet({ onClose, court }: { onClose: () => void; court?: Role[] }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -146,7 +160,7 @@ export function ReferenceSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal reference-sheet" onClick={(e) => e.stopPropagation()}>
-        <ReferenceChart />
+        <ReferenceChart court={court} />
       </div>
     </div>
   );

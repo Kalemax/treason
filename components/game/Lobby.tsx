@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { joinGameReq, type Seat } from "@/lib/client";
 import { MAX_PLAYERS } from "@/lib/roles";
 import type { GameView } from "@/lib/view";
+import { CourtPicker } from "./CourtPicker";
 import type { Send } from "./shared";
 
 const NAME_KEY = "treason:name";
@@ -204,6 +205,8 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
           {n} of {MAX_PLAYERS} seats filled. 2 to {MAX_PLAYERS} players.
         </p>
       </section>
+
+      <CourtPicker court={view.court} isHost={isHost} send={send} busy={busy} />
 
       <div className="lobby-actions">
         {isHost ? (

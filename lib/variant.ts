@@ -10,7 +10,14 @@ export interface Variant {
 }
 
 export const VARIANT: Variant = {
-  id: "base",
-  name: "Base game",
-  rules: [],
+  id: "new-cards",
+  name: "The Rival Court",
+  rules: [
+    "Five seats at court (Coin, Blade, Shield, Hand, Whisper), each with a classic and a rival; the host picks one per seat, and blocks go by seat.",
+    "Usurer (Coin): Collect 2 coins, +1 per lost card on the table, up to 5. Blocks Foreign Aid.",
+    "Poisoner (Blade): pay 2 to poison a player; at the start of their next turn they pay 3 or lose a card.",
+    "Castellan (Shield): blocks killing; when Couped, pay 4 to turn the Coup away (a claim, so it can be challenged).",
+    "Brigand (Hand): Waylay takes half a player's coins, rounded up, up to 4. Blocks theft.",
+    "Changeling (Whisper): Masquerade gives a player a card of yours for one of theirs at random. Blocks theft.",
+  ],
 };

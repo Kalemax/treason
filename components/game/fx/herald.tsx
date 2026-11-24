@@ -28,15 +28,15 @@ export interface HeraldEntry {
 export function classify(text: string): HeraldKind {
   if (/ wins!$/.test(text)) return "win";
   if (/has been exiled/.test(text)) return "exile";
-  if (/loses influence|cannot prove/.test(text)) return "lost";
+  if (/loses influence|cannot prove|cannot pay for|refuses the antidote/.test(text)) return "lost";
   if (/reveals .* wins the challenge/.test(text)) return "reveal";
   if (/ challenges /.test(text)) return "challenge";
-  if (/ blocks |block stands|block fails/.test(text)) return "block";
-  if (/\(\+\d\)|steals \d/.test(text)) return "gain";
-  if (/Foreign Aid|Tax|steal from/.test(text)) return "coins";
-  if (/assassinate|Coup/.test(text)) return "blade";
-  if (/exchange/i.test(text)) return "exchange";
-  if (/game begins/.test(text)) return "start";
+  if (/ blocks |block stands|block fails|ransom/.test(text)) return "block";
+  if (/\(\+\d\)|steals \d|waylays .* takes [1-9]/.test(text)) return "gain";
+  if (/Foreign Aid|Tax|steal from|to Collect|to waylay|for the antidote/.test(text)) return "coins";
+  if (/assassinate|Coup|poison/i.test(text)) return "blade";
+  if (/exchange|masquerade|trades a card/i.test(text)) return "exchange";
+  if (/game begins|^The Court:/.test(text)) return "start";
   return "info";
 }
 

@@ -3,17 +3,34 @@
 A multiplayer bluffing card game for 2–6 players, played in the browser with a join code.
 Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 
-## Characters
+## Characters: the Rival Court
 
-| Character | Action | Counteraction |
-| --- | --- | --- |
-| Magnate | Tax: take 3 coins | Blocks Foreign Aid |
-| Shade | Assassinate: pay 3, target loses an influence | — |
-| Corsair | Steal: take 2 coins from a player | Blocks stealing |
-| Envoy | Exchange: draw 2 from the Court, return 2 | Blocks stealing |
-| Warden | — | Blocks assassination |
+Every game plays exactly five characters, three cards each, one for each **seat** at court. Each
+seat has a classic holder and a rival; the host picks one per seat in the lobby (a new lobby starts
+on a random mix, a rematch keeps the court). Blocks belong to the seat, so they work whichever
+character holds it: the **Coin** blocks Foreign Aid, the **Shield** blocks killing (Assassinate,
+Poison), the **Hand** and the **Whisper** block theft (Steal, Waylay).
 
-General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
+| Seat | Character | Action | Counteraction |
+| --- | --- | --- | --- |
+| Coin | Magnate | Tax: take 3 coins | Blocks Foreign Aid |
+| Coin | Usurer | Collect: take 2 coins, +1 per face-up card on the table (max 5) | Blocks Foreign Aid |
+| Blade | Shade | Assassinate: pay 3, target loses an influence | — |
+| Blade | Poisoner | Poison: pay 2; at the start of the target's next turn they pay 3 or lose an influence | — |
+| Shield | Warden | — | Blocks killing |
+| Shield | Castellan | Ransom: when Couped with 4+ coins, pay 4 to turn it away (a claim, challengeable) | Blocks killing |
+| Hand | Corsair | Steal: take 2 coins from a player | Blocks theft |
+| Hand | Brigand | Waylay: take half a player's coins, rounded up (max 4) | Blocks theft |
+| Whisper | Envoy | Exchange: draw 2 from the Court, return 2 | Blocks theft |
+| Whisper | Changeling | Masquerade: give a player one of your cards, take one of theirs at random | Blocks theft |
+
+General actions: Income (+1), Foreign Aid (+2, blockable by the Coin character), Coup (pay 7;
+mandatory at 10+ coins; only a Castellan's Ransom can stop it).
+
+Poison is public and shown on the seat; it cannot be doubled up, it still works if the Poisoner
+is exiled, it lapses if its target is, and it is dealt with before anything else on the target's
+turn (even a forced Coup). After a Masquerade each side privately knows the card it handed over;
+that knowledge is shown only to them, and only until that card changes.
 
 ## Bots
 
@@ -29,14 +46,15 @@ never certain unless the cards make it so:
   hidden card. That public memory lives in `lib/dossier.ts`.
 - They adapt: a table that never challenges gets bluffed more, and a known liar gets called more.
 
-`npm run sim` plays a few thousand bot games and prints how often bots bluff, how often bluffs
+`npm run sim` plays bot games at every table size over several courts (Classic, all Rivals, each
+single rival, random) and prints how often bots bluff, how often bluffs
 and honest claims get called, how cards are lost, and win rates against the old honest bot
 (`scripts/legacyBot.ts`) and against scripted players. Use it after any rules change; the
 numbers the bots' judgement rests on are in `TUNE` at the top of `lib/bots.ts`.
 
 ## Changing the rules
 
-- `lib/roles.ts` — characters, actions, costs, who can block what, starting coins, player limits.
+- `lib/roles.ts` — characters, seats, actions, costs, the seat block rules, starting coins, player limits, and the tunable rival numbers.
 - `lib/engine.ts` — the turn/challenge/block state machine (server only).
 - `lib/view.ts` — what each player is allowed to see.
 - `lib/bots.ts` — bot decisions; `lib/dossier.ts` — the public table memory they read.
@@ -44,7 +62,7 @@ numbers the bots' judgement rests on are in `TUNE` at the top of `lib/bots.ts`.
 - `components/cards/` — the cards: frame (`CardFace`), back (`CardBack`), and one illustrated portrait per character in `portraits/` (see the README there).
 - `components/game/` — the screens: table, seats, prompt, reference chart, lobby. `components/GameClient.tsx` only owns polling and state.
 - `app/styles/` — one stylesheet per area; `theme.css` holds the palette and shared primitives.
-- `tests/engine.test.ts` — rules tests (`npm test`).
+- `tests/engine.test.ts` — rules tests (`npm test`); `tests/rivals.test.ts` covers the court and the rivals.
 
 ## Running locally
 

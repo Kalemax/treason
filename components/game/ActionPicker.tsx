@@ -1,32 +1,11 @@
 "use client";
 import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
-import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
+import { ACTIONS, courtActions, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
-import { roleStyle, type Send } from "./shared";
+import { ACTION_SHORT, roleStyle, type Send } from "./shared";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
-const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
-
-/** One short line on what the action does. The cost, if any, is shown separately. */
-function actionEffect(a: ActionType): string {
-  switch (a) {
-    case "income":
-      return "Take 1 coin";
-    case "foreignAid":
-      return "Take 2 · blockable";
-    case "coup":
-      return "Unstoppable kill";
-    case "tax":
-      return "Take 3 coins";
-    case "assassinate":
-      return "Target loses a card";
-    case "steal":
-      return "Take 2 from a player";
-    case "exchange":
-      return "Swap with the Court";
-  }
-}
 
 /** Simple inline icons for the three actions that need no character. */
 export function GeneralIcon({ action }: { action: ActionType }) {
@@ -119,7 +98,7 @@ export function ActionPicker({
   const tile = (a: ActionType) => {
     const info = ACTIONS[a];
     const ok = allowed.includes(a);
-    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${info.cost} coins`) : null;
+    const reason = !ok ? (mustCoup ? `You must Coup` : me.coins < info.cost ? `Need ${info.cost} coins` : "Everyone is poisoned") : null;
     const holds = info.claim ? held.has(info.claim) : false;
     return (
       <button
@@ -138,7 +117,7 @@ export function ActionPicker({
         <span className="action-text">
           <span className="action-label">{info.label}</span>
           {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
-          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? ACTION_SHORT[a]}</span>
         </span>
         {info.cost > 0 && (
           <span className="action-cost" title={`Costs ${info.cost} coins`}>
@@ -165,7 +144,7 @@ export function ActionPicker({
         <div className="action-divider" aria-hidden="true">
           <span>claim a character</span>
         </div>
-        <div className="action-grid character-grid">{CHARACTER_ACTIONS.map(tile)}</div>
+        <div className="action-grid character-grid">{courtActions(view.court).map(tile)}</div>
       </div>
     </div>
   );

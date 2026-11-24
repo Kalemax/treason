@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyMove, createGame, idleLobbyPlayers, joinGame, LOBBY_IDLE_MS, type Game, type Player } from "../lib/engine";
-import type { Role } from "../lib/roles";
+import { CLASSIC_COURT, type Role } from "../lib/roles";
 
+// These are the base game's rules, so they play the classic court (a new lobby starts on a random
+// mix of classics and rivals). The rivals have their own tests in rivals.test.ts.
 function setup(n: number): { g: Game; ps: Player[] } {
   const { game: g } = createGame("TEST", "P0");
   for (let i = 1; i < n; i++) joinGame(g, `P${i}`);
+  g.court = [...CLASSIC_COURT];
   g.lastWinnerId = g.players[0].id; // P0 starts
   applyMove(g, g.players[0].id, { type: "start" });
   return { g, ps: g.players };

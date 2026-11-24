@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { PlayingCard, RoleAvatar } from "@/components/cards";
 import type { Act } from "@/lib/engine";
-import { ACTIONS, ROLES, type ActionType, type Role } from "@/lib/roles";
+import { ACTIONS, ANTIDOTE_PRICE, COLLECT_BASE, RANSOM_PRICE, ROLES, waylayAmount, type ActionType, type Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
@@ -108,6 +108,14 @@ function actPhrase(act: Act, who: (id?: string | null) => ReactNode): ReactNode 
       return <>to steal 2 coins from {who(act.targetId)}</>;
     case "exchange":
       return <>to exchange cards with the Court</>;
+    case "collect":
+      return <>to collect {COLLECT_BASE} coins, +1 per lost card on the table</>;
+    case "poison":
+      return <>to poison {who(act.targetId)}</>;
+    case "waylay":
+      return <>to waylay {who(act.targetId)} for half their coins</>;
+    case "masquerade":
+      return <>to trade a card with {who(act.targetId)}</>;
     case "foreignAid":
       return <>2 coins from the Treasury</>;
     case "coup":
@@ -177,11 +185,20 @@ export function Prompt({
       const blockStage = !phase.challengeAllowed;
       const iAmActor = act.actorId === view.youId;
       const targetIsMe = !!act.targetId && act.targetId === view.youId;
+      const ransom = act.type === "coup";
 
       let stakes: string | null = null;
       if (mine && you) {
+        const purse = me?.coins ?? 0;
         if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
-        else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
+        else if (targetIsMe && act.type === "steal") stakes = `Let it through and you lose ${Math.min(2, purse)} coin${Math.min(2, purse) === 1 ? "" : "s"}.`;
+        else if (targetIsMe && act.type === "waylay")
+          stakes = `Let it through and you lose ${waylayAmount(purse)} coin${waylayAmount(purse) === 1 ? "" : "s"}.`;
+        else if (targetIsMe && act.type === "poison")
+          stakes = `Let it through and at your next turn you pay ${ANTIDOTE_PRICE} or lose a card.`;
+        else if (targetIsMe && act.type === "masquerade") stakes = "Let it through and one of your cards is swapped for one of theirs.";
+        else if (targetIsMe && act.type === "coup")
+          stakes = `Take the Coup and lose a card, or claim Castellan and pay ${RANSOM_PRICE} coins to turn it away.`;
         else if (you.canChallenge) stakes = "Call the bluff: whoever is wrong loses a card.";
         else if (you.blockOptions.length) stakes = `Only a ${you.blockOptions.map((r) => ROLES[r].name).join(" or ")} can stop it.`;
       }
@@ -193,12 +210,20 @@ export function Prompt({
           eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim ? "A claim" : "An action"}
           modifier={targetIsMe ? "is-target" : undefined}
           actor={who(act.actorId, true)}
-          verb={claim ? (iAmActor ? "claim" : "claims") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
+          verb={claim ? (iAmActor ? "claim" : "claims") : act.type === "coup" ? (iAmActor ? "launch" : "launches") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
           rest={actPhrase(act, (id) => who(id))}
         >
           {blockStage && act.targetId && (
             <p className="claim-note">
-              The claim stands. {who(act.targetId, true)} may still block.
+              {ransom ? (
+                <>
+                  {who(act.targetId, true)} {targetIsMe ? "have" : "has"} the coins to pay a ransom.
+                </>
+              ) : (
+                <>
+                  The claim stands. {who(act.targetId, true)} may still block.
+                </>
+              )}
             </p>
           )}
           {mine && you ? (
@@ -217,12 +242,12 @@ export function Prompt({
                   <button key={r} className="btn role respond-btn block" style={roleStyle(r)} disabled={busy} onClick={() => send({ type: "block", role: r })}>
                     <RoleAvatar role={r} size={28} />
                     <span className="block-text">
-                      Block <small>with {ROLES[r].name}</small>
+                      {ransom ? `Pay ${RANSOM_PRICE} ransom` : "Block"} <small>{ransom ? "claim" : "with"} {ROLES[r].name}</small>
                     </span>
                   </button>
                 ))}
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
-                  Allow
+                  {ransom ? "Take the Coup" : "Allow"}
                 </button>
               </div>
               <WaitingOn names={others(phase.awaiting)} label="Also waiting on" />
@@ -248,13 +273,18 @@ export function Prompt({
           verb={blockerIsMe ? "claim" : "claims"}
           rest={
             <>
-              to block {actorIsMe ? <span className="is-you">your</span> : <>{who(phase.act.actorId)}&apos;s</>} {ACTIONS[phase.act.type].label}
+              {phase.act.type === "coup" ? <>to ransom {RANSOM_PRICE} coins against </> : <>to block </>}
+              {actorIsMe ? <span className="is-you">your</span> : <>{who(phase.act.actorId)}&apos;s</>} {ACTIONS[phase.act.type].label}
             </>
           }
         >
           {mine ? (
             <>
-              <p className="claim-stakes">Call the bluff: whoever is wrong loses a card.</p>
+              <p className="claim-stakes">
+                {phase.act.type === "coup"
+                  ? "Call the bluff: if it is a lie they lose a card, pay nothing, and the Coup lands too."
+                  : "Call the bluff: whoever is wrong loses a card."}
+              </p>
               <div className="respond-row">
                 <button className="btn danger respond-btn challenge" disabled={busy} onClick={() => send({ type: "challenge" })}>
                   <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">
@@ -263,7 +293,7 @@ export function Prompt({
                   Challenge
                 </button>
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
-                  Allow block
+                  {phase.act.type === "coup" ? "Allow ransom" : "Allow block"}
                 </button>
               </div>
               <WaitingOn names={others(phase.awaiting)} label="Also waiting on" />
@@ -329,6 +359,73 @@ export function Prompt({
           )}
         </div>
       );
+
+    case "antidote": {
+      const mine = me?.id === phase.playerId;
+      return (
+        <div key="antidote" className={`prompt prompt-antidote${mine ? " is-me" : ""}`} style={roleStyle("poisoner")}>
+          <span className="antidote-mark" aria-hidden="true">
+            <RoleAvatar role="poisoner" size={48} />
+          </span>
+          <p className="prompt-eyebrow">Poisoned</p>
+          {mine ? (
+            <>
+              <h3 className="prompt-title">The poison takes hold</h3>
+              <p className="claim-stakes">Before your turn: pay {ANTIDOTE_PRICE} coins for the antidote, or lose a card.</p>
+              <div className="respond-row">
+                <button className="btn primary respond-btn" disabled={busy} onClick={() => send({ type: "antidote", pay: true })}>
+                  Pay {ANTIDOTE_PRICE} for the antidote
+                </button>
+                <button className="btn danger respond-btn" disabled={busy} onClick={() => send({ type: "antidote", pay: false })}>
+                  Lose a card
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3 className="prompt-title">{name(phase.playerId)} is poisoned</h3>
+              <p className="wait-line">
+                Paying {ANTIDOTE_PRICE} for the antidote or losing a card <Dots />
+              </p>
+            </>
+          )}
+        </div>
+      );
+    }
+
+    case "masquerade": {
+      const mine = me?.id === phase.act.actorId;
+      return (
+        <div key="masquerade" className={`prompt prompt-masquerade${mine ? " is-me" : ""}`} style={roleStyle("changeling")}>
+          <p className="prompt-eyebrow">Masquerade</p>
+          {mine ? (
+            <>
+              <h3 className="prompt-title">Give {name(phase.act.targetId)} one of your cards</h3>
+              <p className="claim-stakes">You take one of theirs at random, and you will know which card they now hold.</p>
+              <p className="pick-below">
+                <PointDown />
+                <span>Choose the card to give</span>
+                <PointDown />
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="shuffle" aria-hidden="true">
+                <PlayingCard role={null} size="sm" />
+                <span className="shuffle-mid">
+                  <RoleAvatar role="changeling" size={44} />
+                </span>
+                <PlayingCard role={null} size="sm" />
+              </div>
+              <p className="wait-line">
+                {who(phase.act.actorId, true)} {phase.act.actorId === view.youId ? "are" : "is"} choosing a card to trade with{" "}
+                {who(phase.act.targetId)} <Dots />
+              </p>
+            </>
+          )}
+        </div>
+      );
+    }
 
     case "exchange":
       if (me?.id === phase.act.actorId && phase.options)
