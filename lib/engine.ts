@@ -7,7 +7,11 @@ import {
   MIN_PLAYERS,
   MUST_COUP_AT,
   ROLES,
+  SEALED_COUP_COST,
+  SEALS_PER_PLAYER,
   STARTING_COINS,
+  actionCost,
+  coupCost,
   type ActionType,
   type Role,
 } from "./roles";
@@ -42,6 +46,8 @@ export interface Player {
   token: string;
   coins: number;
   cards: Card[];
+  /** Unbroken Coup seals (public). A Coup with one costs 7, without one 10. Missing in old saves = 0. */
+  seals?: number;
   joinedAt?: number;
   isBot?: boolean;
   persona?: Persona;
@@ -264,6 +270,7 @@ function startGame(g: Game) {
   shuffle(deck);
   for (const p of g.players) {
     p.coins = STARTING_COINS;
+    p.seals = SEALS_PER_PLAYER;
     p.cards = [
       { role: deck.pop()!, revealed: false },
       { role: deck.pop()!, revealed: false },
@@ -352,7 +359,7 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 export function availableActions(g: Game, p: Player): ActionType[] {
   if (g.phase.type !== "action" || g.currentPlayerId !== p.id) return [];
   if (p.coins >= MUST_COUP_AT) return ["coup"];
-  return (Object.keys(ACTIONS) as ActionType[]).filter((a) => p.coins >= ACTIONS[a].cost);
+  return (Object.keys(ACTIONS) as ActionType[]).filter((a) => p.coins >= actionCost(a, p));
 }
 
 function declareAction(g: Game, me: Player, type: ActionType, targetId?: string): void {
@@ -362,6 +369,7 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
   if (!info) throw new GameError("Unknown action");
   if (!availableActions(g, me).includes(type)) {
     if (me.coins >= MUST_COUP_AT) throw new GameError(`With ${MUST_COUP_AT}+ coins you must Coup`);
+    if (type === "coup") throw new GameError(`A Coup costs you ${coupCost(me)} coins`);
     throw new GameError("You can't afford that");
   }
 
@@ -373,13 +381,19 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     act.targetId = target.id;
   }
 
-  me.coins -= info.cost;
+  const cost = actionCost(type, me);
+  me.coins -= cost;
+  // A Coup at the sealed price breaks one of the actor's seals.
+  const sealed = type === "coup" && cost === SEALED_COUP_COST;
+  if (sealed) me.seals = (me.seals ?? 0) - 1;
 
   const t = target?.name;
   const desc: Record<ActionType, string> = {
     income: `${me.name} takes Income (+1).`,
     foreignAid: `${me.name} attempts Foreign Aid.`,
-    coup: `${me.name} pays 7 and launches a Coup against ${t}.`,
+    coup: sealed
+      ? `${me.name} breaks their seal, pays ${cost} and launches a Coup against ${t}.`
+      : `${me.name} pays ${cost} and launches a Coup against ${t}.`,
     tax: `${me.name} claims Magnate to collect Tax.`,
     assassinate: `${me.name} claims Shade and pays 3 to assassinate ${t}.`,
     steal: `${me.name} claims Corsair to steal from ${t}.`,

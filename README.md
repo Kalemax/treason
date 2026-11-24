@@ -13,7 +13,23 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 | Envoy | Exchange: draw 2 from the Court, return 2 | Blocks stealing |
 | Warden | — | Blocks assassination |
 
-General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
+General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (unblockable; mandatory at 10+ coins).
+
+### Variant: Sealed Coups
+
+The Coup dominated: everyone saved up and Coup'd, and the bluffing characters mattered less. This
+build makes Coups dearer without ever capping them, so nobody can be left unable to kill:
+
+| | Coup price |
+| --- | --- |
+| With a Coup seal (breaks the seal) | 7 |
+| Without a seal | 10 |
+
+Each player is dealt `SEALS_PER_PLAYER` seals (`lib/roles.ts`); they are public, shown on the
+seat, and never come back during a game. The forced Coup at 10+ coins is unchanged and always
+affordable, so a game can never gridlock. Tuning with `npm run sim -- N seals=0|1|2` showed one
+seal each barely dented the Coup, so this build deals none: every Coup costs 10. Setting
+`SEALS_PER_PLAYER = 1` gives the gentler version; prices, rules text and the seat glyph follow it.
 
 ## Bots
 
@@ -28,6 +44,10 @@ never certain unless the cards make it so:
   been caught, whether you are claiming more characters than you have cards. They never see a
   hidden card. That public memory lives in `lib/dossier.ts`.
 - They adapt: a table that never challenges gets bluffed more, and a known liar gets called more.
+- They price every Coup at what it costs them (`coupCost`), value an unbroken seal
+  (`TUNE.sealKeep`) and would rather break it on a rival who can strike back, and they watch
+  each rival's own Coup price when deciding who to rob or kill. Without a seal, a 3-coin
+  Assassination saves 7 coins over a Coup, so they reach for it far more.
 
 `npm run sim` plays a few thousand bot games and prints how often bots bluff, how often bluffs
 and honest claims get called, how cards are lost, and win rates against the old honest bot

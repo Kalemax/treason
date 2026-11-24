@@ -1,7 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyMove, createGame, idleLobbyPlayers, joinGame, LOBBY_IDLE_MS, type Game, type Player } from "../lib/engine";
-import type { Role } from "../lib/roles";
+import {
+  applyMove,
+  availableActions,
+  createGame,
+  idleLobbyPlayers,
+  joinGame,
+  LOBBY_IDLE_MS,
+  type Game,
+  type Player,
+} from "../lib/engine";
+import { SEALS_PER_PLAYER, coupCost, type Role } from "../lib/roles";
+import { viewFor } from "../lib/view";
 
 function setup(n: number): { g: Game; ps: Player[] } {
   const { game: g } = createGame("TEST", "P0");
@@ -153,13 +163,116 @@ test("foreign aid can be blocked by anyone claiming Magnate", () => {
   assert.equal(ps[0].coins, 2);
 });
 
-test("10 coins forces a coup; coup costs 7", () => {
+// Sealed Coups: this test used to assert a flat price of 7. A Coup now costs 7 with a seal
+// (and breaks it) and 10 without; the forced Coup at 10+ is unchanged.
+test("10 coins forces a coup; coup costs 7 with a seal, 10 without", () => {
+  // With a seal: pays 7, the seal breaks.
+  const sealed = setup(3);
+  sealed.ps[0].coins = 10;
+  sealed.ps[0].seals = 1;
+  assert.throws(() => applyMove(sealed.g, sealed.ps[0].id, { type: "action", action: "income" }));
+  applyMove(sealed.g, sealed.ps[0].id, { type: "action", action: "coup", targetId: sealed.ps[1].id });
+  assert.equal(sealed.ps[0].coins, 3);
+  assert.equal(sealed.ps[0].seals, 0);
+  assert.equal(sealed.g.phase.type, "loseInfluence");
+  assert.match(sealed.g.log.at(-1)!.text, /^P0 breaks their seal, pays 7 and launches a Coup against P1\.$/);
+
+  // Without a seal: the forced Coup costs all 10.
+  const open = setup(3);
+  open.ps[0].coins = 10;
+  open.ps[0].seals = 0;
+  assert.deepEqual(availableActions(open.g, open.ps[0]), ["coup"]);
+  applyMove(open.g, open.ps[0].id, { type: "action", action: "coup", targetId: open.ps[1].id });
+  assert.equal(open.ps[0].coins, 0);
+  assert.equal(open.ps[0].seals, 0);
+  assert.equal(open.g.phase.type, "loseInfluence");
+  assert.match(open.g.log.at(-1)!.text, /^P0 pays 10 and launches a Coup against P1\.$/);
+});
+
+test("with 7-9 coins and no seal there is no Coup yet; with a seal there is", () => {
+  for (const coins of [7, 8, 9]) {
+    const { g, ps } = setup(3);
+    ps[0].coins = coins;
+    ps[0].seals = 0;
+    assert.ok(!availableActions(g, ps[0]).includes("coup"));
+    assert.ok(availableActions(g, ps[0]).includes("income"));
+    assert.throws(() => applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id }), /costs you 10/);
+    assert.equal(ps[0].coins, coins, "nothing is paid for a refused Coup");
+    ps[0].seals = 1;
+    assert.ok(availableActions(g, ps[0]).includes("coup"));
+  }
+});
+
+test("seals are dealt at the start, spent one at a time, and reset on rematch", () => {
+  const { g, ps } = setup(2);
+  for (const p of ps) assert.equal(p.seals, SEALS_PER_PLAYER);
+  // Two seals: two Coups at 7, then the price goes up to 10. P1 gets four cards to absorb them.
+  ps[0].seals = 2;
+  give(ps[1], "magnate", "envoy");
+  ps[1].cards.push({ role: "warden", revealed: false }, { role: "corsair", revealed: false });
+  const coupP1 = (coins: number) => {
+    ps[0].coins = coins;
+    applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id });
+  };
+  coupP1(7);
+  assert.deepEqual([ps[0].seals, ps[0].coins], [1, 0]);
+  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 });
+  applyMove(g, ps[1].id, { type: "action", action: "income" });
+  coupP1(7);
+  assert.deepEqual([ps[0].seals, ps[0].coins], [0, 0]);
+  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 1 });
+  applyMove(g, ps[1].id, { type: "action", action: "income" });
+  ps[0].coins = 9;
+  assert.equal(coupCost(ps[0]), 10);
+  assert.ok(!availableActions(g, ps[0]).includes("coup"));
+  coupP1(10);
+  assert.deepEqual([ps[0].seals, ps[0].coins], [0, 0]);
+  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 2 });
+  applyMove(g, ps[1].id, { type: "action", action: "income" });
+  // P1's last card goes to the next Coup and the game ends.
+  coupP1(10);
+  assert.equal(g.phase.type, "ended");
+  applyMove(g, ps[0].id, { type: "rematch" });
+  applyMove(g, ps[0].id, { type: "start" });
+  for (const p of ps) assert.equal(p.seals, SEALS_PER_PLAYER);
+});
+
+test("a Coup at an exiled player is refused and spends neither coins nor the seal", () => {
   const { g, ps } = setup(3);
-  ps[0].coins = 10;
-  assert.throws(() => applyMove(g, ps[0].id, { type: "action", action: "income" }));
+  ps[2].cards.forEach((c) => (c.revealed = true));
+  ps[0].coins = 8;
+  ps[0].seals = 1;
+  assert.throws(() => applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[2].id }), /valid target/);
+  assert.equal(ps[0].coins, 8);
+  assert.equal(ps[0].seals, 1);
+});
+
+test("a sealed Coup on the last card in a 2-player game wins it", () => {
+  const { g, ps } = setup(2);
+  ps[1].cards[0].revealed = true;
+  ps[0].coins = 7;
+  ps[0].seals = 1;
   applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id });
-  assert.equal(ps[0].coins, 3);
-  assert.equal(g.phase.type, "loseInfluence");
+  assert.equal(g.phase.type, "ended");
+  assert.equal(g.lastWinnerId, ps[0].id);
+  assert.equal(ps[0].seals, 0);
+});
+
+test("seals are public; an old save without them reads as no seal", () => {
+  const { g, ps } = setup(3);
+  ps[0].seals = 1;
+  delete ps[1].seals;
+  const v = viewFor(g, ps[2].id);
+  assert.equal(v.players[0].seals, 1);
+  assert.equal(v.players[1].seals, 0);
+  assert.equal(coupCost(ps[1]), 10);
+  // An old save round-trips through JSON without the field and still plays.
+  const old = JSON.parse(JSON.stringify(g)) as Game;
+  const p0 = old.players[0];
+  delete p0.seals;
+  p0.coins = 10;
+  applyMove(old, p0.id, { type: "action", action: "coup", targetId: old.players[1].id });
+  assert.equal(p0.coins, 0);
 });
 
 test("exchange keeps chosen cards and returns the rest", () => {
@@ -179,7 +292,7 @@ test("exchange keeps chosen cards and returns the rest", () => {
 test("game ends when one player remains; exiled coins are returned", () => {
   const { g, ps } = setup(2);
   ps[1].cards[0].revealed = true;
-  ps[0].coins = 7;
+  ps[0].coins = 10;
   applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id });
   assert.equal(g.phase.type, "ended");
   assert.equal(ps[1].coins, 0);

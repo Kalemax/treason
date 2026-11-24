@@ -1,6 +1,6 @@
 // What a single player is allowed to see. Hidden cards and the Court deck never leave the server.
 import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Phase } from "./engine";
-import type { ActionType, Role } from "./roles";
+import { SEALS_PER_PLAYER, type ActionType, type Role } from "./roles";
 
 export interface PublicCard {
   role: Role | null; // null = face down and not yours
@@ -11,6 +11,8 @@ export interface PublicPlayer {
   id: string;
   name: string;
   coins: number;
+  /** Unbroken Coup seals; public. See coupCost in lib/roles.ts. */
+  seals: number;
   cards: PublicCard[];
   alive: boolean;
   isBot: boolean;
@@ -32,6 +34,8 @@ export interface GameView {
   log: LogEntry[];
   lastWinnerId: string | null;
   flash: Flash | null;
+  /** Coup seals each player is dealt in this build (0 = none: every Coup costs 10). */
+  sealsDealt: number;
   you: {
     actions: ActionType[];
     canChallenge: boolean;
@@ -56,6 +60,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       id: p.id,
       name: p.name,
       coins: p.coins,
+      seals: p.seals ?? 0,
       isBot: !!p.isBot,
       alive: g.phase.type === "lobby" ? true : isAlive(p),
       cards: p.cards.map((c) => ({
@@ -70,6 +75,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
     log: g.log,
     lastWinnerId: g.lastWinnerId,
     flash: g.flash ?? null,
+    sealsDealt: SEALS_PER_PLAYER,
     you: me
       ? {
           actions: availableActions(g, me),

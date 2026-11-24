@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
-import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
+import { MUST_COUP_AT, ROLES, SEALED_COUP_COST, SEALS_PER_PLAYER, UNSEALED_COUP_COST, type Role } from "@/lib/roles";
 import { VARIANT } from "@/lib/variant";
 
 interface Entry {
@@ -20,7 +20,15 @@ interface Entry {
 const GENERAL: Entry[] = [
   { badge: "+1", action: "Income", effect: "Take 1 coin" },
   { badge: "+2", action: "Foreign Aid", effect: "Take 2 coins", blockedBy: "Magnate" },
-  { badge: "7", action: "Coup", cost: "Pay 7", effect: "Target loses an influence" },
+  // Sealed Coups: the price depends on whether you still have a seal.
+  (SEALS_PER_PLAYER as number) > 0
+    ? {
+        badge: `${SEALED_COUP_COST}`,
+        action: "Coup",
+        cost: `Pay ${SEALED_COUP_COST} with your seal, ${UNSEALED_COUP_COST} without`,
+        effect: "Target loses an influence",
+      }
+    : { badge: `${UNSEALED_COUP_COST}`, action: "Coup", cost: `Pay ${UNSEALED_COUP_COST}`, effect: "Target loses an influence" },
 ];
 
 const CHARACTERS: Entry[] = [

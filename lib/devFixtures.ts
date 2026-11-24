@@ -1,15 +1,15 @@
 // Hand-written game views for the /dev preview pages (development only). They let every
 // screen and phase be seen without playing a real game into that state.
 import type { LogEntry } from "./engine";
-import type { Role } from "./roles";
+import { SEALS_PER_PLAYER, actionCost, type ActionType, type Role } from "./roles";
 import type { GameView, PublicCard, PublicPhase, PublicPlayer } from "./view";
 
 const up = (role: Role): PublicCard => ({ role, revealed: false });
 const down: PublicCard = { role: null, revealed: false };
 const lost = (role: Role): PublicCard => ({ role, revealed: true });
 
-function player(id: string, name: string, coins: number, cards: PublicCard[], isBot = false): PublicPlayer {
-  return { id, name, coins, cards, isBot, alive: cards.some((c) => !c.revealed) };
+function player(id: string, name: string, coins: number, cards: PublicCard[], isBot = false, seals = SEALS_PER_PLAYER): PublicPlayer {
+  return { id, name, coins, seals, cards, isBot, alive: cards.some((c) => !c.revealed) };
 }
 
 const ME = "me";
@@ -27,6 +27,18 @@ const six = (myCoins = 5, myCards: PublicCard[] = [up("magnate"), up("corsair")]
   player(ODETTE, "Odette", 0, [lost("warden"), lost("envoy")], true),
   player(FENWICK, "Fenwick the Unready", 9, [down, down]),
 ];
+
+/**
+ * Sealed Coups preview, as if one seal each were dealt: I still hold mine (`mySeal`), Isolde and
+ * Fenwick (9 coins, can Coup) hold theirs, Bram (7 coins, cannot Coup yet) and Cassius have
+ * broken theirs.
+ */
+const sealedSix = (myCoins: number, mySeal: boolean): PublicPlayer[] =>
+  six(myCoins).map((p) => ({ ...p, seals: p.id === ME ? Number(mySeal) : p.id === ISOLDE || p.id === FENWICK ? 1 : 0 }));
+
+/** The actions `me` can pay for, as the server would list them. */
+const affordable = (me: PublicPlayer): ActionType[] =>
+  me.coins >= 10 ? ["coup"] : ALL_ACTIONS.filter((a) => me.coins >= actionCost(a, me));
 
 const LOG: LogEntry[] = [
   { id: 1, text: "The game begins. Rowan goes first." },
@@ -53,6 +65,7 @@ function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
     log: LOG,
     lastWinnerId: null,
     flash: null,
+    sealsDealt: SEALS_PER_PLAYER,
     you: { actions: [], canChallenge: false, blockOptions: [] },
     ...over,
   };
@@ -72,8 +85,22 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     ),
   },
   myTurnRich: {
-    label: "My turn (8 coins, can Coup)",
-    view: view({ type: "action" }, { players: six(8), you: { actions: [...ALL_ACTIONS], canChallenge: false, blockOptions: [] } }),
+    label: `My turn (8 coins${SEALS_PER_PLAYER > 0 ? ", seal: can Coup" : ", no seal: cannot Coup yet"})`,
+    view: view({ type: "action" }, { players: six(8), you: { actions: affordable(six(8)[0]), canChallenge: false, blockOptions: [] } }),
+  },
+  sealHeld: {
+    label: "Seals dealt: 8 coins and my seal (Coup at 7); seats with and without seals",
+    view: view(
+      { type: "action" },
+      { players: sealedSix(8, true), sealsDealt: 1, you: { actions: affordable(sealedSix(8, true)[0]), canChallenge: false, blockOptions: [] } },
+    ),
+  },
+  sealSpent: {
+    label: "Seals dealt: 8 coins, my seal spent (Coup needs 10)",
+    view: view(
+      { type: "action" },
+      { players: sealedSix(8, false), sealsDealt: 1, you: { actions: affordable(sealedSix(8, false)[0]), canChallenge: false, blockOptions: [] } },
+    ),
   },
   mustCoup: {
     label: "My turn (10 coins, must Coup)",

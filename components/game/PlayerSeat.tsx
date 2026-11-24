@@ -2,7 +2,9 @@
 import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
+import { coupCost } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { SealMark } from "./SealMark";
 
 /** What a player is doing in the pending action, if anything. */
 export type SeatRole = "acting" | "targeted" | "blocking" | "challenging" | "losing" | "winner";
@@ -66,6 +68,7 @@ export function PlayerSeat({
   index = 0,
   role,
   dimmed = false,
+  sealsDealt = 0,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -81,6 +84,8 @@ export function PlayerSeat({
   role?: SeatRole;
   /** Fade the seat back (e.g. not a legal target). */
   dimmed?: boolean;
+  /** Coup seals dealt per player (GameView.sealsDealt); decides whether a spent seal shows. */
+  sealsDealt?: number;
 }) {
   const content = (
     <>
@@ -111,7 +116,10 @@ export function PlayerSeat({
         </div>
       </div>
       <div className="seat-hand">
-        <Coins n={p.coins} size="sm" />
+        <div className="seat-purse">
+          <Coins n={p.coins} size="sm" coupAt={coupCost(p)} />
+          {p.alive && <SealMark seals={p.seals} dealt={sealsDealt} size={22} />}
+        </div>
         <div className="seat-cards">
           {p.cards.map((c, i) => (
             <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />

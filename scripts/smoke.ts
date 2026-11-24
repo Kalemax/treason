@@ -5,6 +5,7 @@
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
 import type { Move } from "../lib/engine";
+import { coupCost } from "../lib/roles";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -31,6 +32,10 @@ function myMove(v: GameView): Move | null {
   switch (ph.type) {
     case "action": {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
+      // Sealed Coups: the server may only offer a Coup the seat can pay for at its own price.
+      if (v.you.actions.includes("coup") && me.coins < coupCost(me))
+        throw new Error(`Coup offered at ${me.coins} coins but it costs ${coupCost(me)}`);
+      if (typeof me.seals !== "number") throw new Error("view is missing seals");
       const action = any(v.you.actions);
       const foes = v.players.filter((p) => p.alive && p.id !== me.id);
       return { type: "action", action, targetId: any(foes).id };
@@ -81,6 +86,9 @@ async function main() {
     if (!("unchanged" in next)) v = next;
   }
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
+  const coups = v.log.filter((e) => /launches a Coup/.test(e.text));
+  const sealed = coups.filter((e) => /breaks their seal/.test(e.text)).length;
+  console.log(`coups: ${coups.length} (${sealed} sealed at 7, ${coups.length - sealed} at 10)`);
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
   console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
 }

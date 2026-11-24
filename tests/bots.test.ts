@@ -194,3 +194,85 @@ test("bots bluff, and they call bluffs more than they call the truth", () => {
   assert.ok(onBluff < 0.7, "a bluff has a real chance of working");
   assert.ok(onTruth > 0.01 && onTruth < 0.3, "the truth gets called now and then, not often");
 });
+
+// ---------------------------------------------------------------- Sealed Coups
+
+/**
+ * The gridlock the seal rule must never cause: no Shade anywhere, so nobody can truly
+ * Assassinate, and Coups mostly cost 10. Games must still end, because whoever reaches 10 coins
+ * has to Coup. Run with no seals and with one each.
+ */
+test("bot-only games with every Shade removed from the deck still end", () => {
+  const others: Role[] = ["magnate", "corsair", "envoy", "warden"];
+  let games = 0;
+  for (const seals of [0, 1]) {
+    for (let n = 1; n <= 5; n++) {
+      for (let i = 0; i < 30; i++) {
+        const g = botGame(n);
+        // Replace each Shade, in hands and in the Court, with another character.
+        let k = 0;
+        for (const p of g.players) {
+          p.seals = seals;
+          for (const c of p.cards) if (c.role === "shade") c.role = others[k++ % others.length];
+        }
+        g.deck = g.deck.map((r) => (r === "shade" ? others[k++ % others.length] : r));
+        assert.ok(![...g.deck, ...g.players.flatMap((p) => p.cards.map((c) => c.role))].includes("shade"));
+        let steps = 0;
+        while (g.phase.type !== "ended") {
+          assert.ok(pendingBots(g).length > 0, `stuck in ${g.phase.type}`);
+          g.botDueAt = 0.5;
+          runBots(g, 1);
+          assert.ok(++steps < 3000, `game did not finish (${n + 1} players, ${seals} seals)`);
+        }
+        assert.equal(g.players.filter(isAlive).length, 1);
+        games++;
+      }
+    }
+  }
+  assert.equal(games, 300);
+});
+
+test("a bot with 7-9 coins and no seal never tries to Coup, and still moves", () => {
+  for (let i = 0; i < 200; i++) {
+    const { g, ps } = table();
+    ps[0].coins = 7 + (i % 3);
+    ps[0].seals = 0;
+    const move = chooseMove(g, ps[0]);
+    assert.ok(move.type === "action" && move.action !== "coup", JSON.stringify(move));
+    applyMove(g, ps[0].id, move); // and it is legal
+  }
+});
+
+test("a bot spends its seal on the dangerous rival rather than the weak one", () => {
+  const at = { rich: 0, poor: 0 };
+  for (let i = 0; i < 400; i++) {
+    const { g, ps } = table();
+    give(ps[0], "envoy", "warden");
+    ps[0].coins = 7;
+    ps[0].seals = 1;
+    ps[1].coins = 9; // can Coup next turn
+    ps[2].coins = 0;
+    ps[1].seals = ps[2].seals = 1;
+    const move = chooseMove(g, ps[0]);
+    if (move.type === "action" && move.action === "coup") at[move.targetId === ps[1].id ? "rich" : "poor"]++;
+  }
+  assert.ok(at.rich > 2 * at.poor, `coups at the rich rival ${at.rich}, at the poor one ${at.poor}`);
+});
+
+test("once its seal is gone a bot with a Shade turns to Assassination", () => {
+  const assassinations = { sealed: 0, unsealed: 0 };
+  for (const which of ["sealed", "unsealed"] as const) {
+    for (let i = 0; i < 300; i++) {
+      const { g, ps } = table();
+      give(ps[0], "shade", "envoy");
+      ps[0].coins = 8;
+      ps[0].seals = which === "sealed" ? 1 : 0;
+      const move = chooseMove(g, ps[0]);
+      if (move.type === "action" && move.action === "assassinate") assassinations[which]++;
+    }
+  }
+  assert.ok(
+    assassinations.unsealed > assassinations.sealed,
+    `assassinations with a seal ${assassinations.sealed}, without ${assassinations.unsealed}`,
+  );
+});

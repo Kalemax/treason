@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useState, type CSSProperties } from "react";
-import { ACTIONS, MUST_COUP_AT } from "@/lib/roles";
+import { MUST_COUP_AT, SEALED_COUP_COST } from "@/lib/roles";
 
 /* =====================================================================
    COINS: a single minted coin (Coin), a little pile of coins seen from
@@ -11,8 +11,6 @@ import { ACTIONS, MUST_COUP_AT } from "@/lib/roles";
    animation only appears after a client-side update, never on mount.
    ===================================================================== */
 
-/** Coins needed to launch a Coup (7) and the count that forces one (10). */
-const COUP_COST = ACTIONS.coup.cost;
 
 /** Gradient stop helper: lets stops use theme tokens and color-mix(). */
 const stop = (offset: string, color: string, opacity?: number) => (
@@ -354,12 +352,21 @@ function useCoinChange(n: number): Change | null {
 }
 
 /** A player's treasury: a little pile of coins plus the count. */
-export function Coins({ n, size = "md" }: { n: number; size?: "sm" | "md" | "lg" }) {
+export function Coins({
+  n,
+  size = "md",
+  coupAt = SEALED_COUP_COST,
+}: {
+  n: number;
+  size?: "sm" | "md" | "lg";
+  /** What a Coup costs this player (7 with a seal, 10 without); the purse glows from there. */
+  coupAt?: number;
+}) {
   const change = useCoinChange(n);
   const delta = change ? change.to - change.from : 0;
-  const tier = n >= MUST_COUP_AT ? " coins-must" : n >= COUP_COST ? " coins-armed" : "";
+  const tier = n >= MUST_COUP_AT ? " coins-must" : n >= coupAt ? " coins-armed" : "";
   const label = `${n} coin${n === 1 ? "" : "s"}${
-    n >= MUST_COUP_AT ? ", must launch a Coup" : n >= COUP_COST ? ", enough for a Coup" : ""
+    n >= MUST_COUP_AT ? ", must launch a Coup" : n >= coupAt ? ", enough for a Coup" : ""
   }`;
   return (
     <div

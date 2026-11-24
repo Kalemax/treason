@@ -320,9 +320,24 @@
   width: 100%;
 }
 
-.seat-hand .coins {
+.seat-hand .seat-purse {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
   margin-bottom: -1.25rem;
 }
+
+/* The Coup seal beside a purse (Sealed Coups): red wax while unbroken, cracked grey once spent. */
+.seal-mark {
+  display: inline-flex;
+  flex: none;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6));
+}
+
+.seal-mark.broken {
+  opacity: 0.85;
+}
+
 
 .opponents[data-count="6"],
 .opponents[data-count="7"] {
@@ -394,7 +409,7 @@
 
 .seat.out {
   filter: grayscale(0.85) brightness(0.8);
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .seat.out .seat-name {
@@ -628,6 +643,9 @@ button.seat {
 }
 
 .my-purse {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0.25rem 0.7rem;
   border-radius: 999px;
   background: rgba(10, 30, 24, 0.45);

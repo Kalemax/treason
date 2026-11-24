@@ -1,7 +1,7 @@
 /* =====================================================================
    COINS: the coin itself (.coin), a side-on pile (.coin-stack) and a
    player's treasury (.coins) with its change animation and the Coup
-   thresholds (7+ armed, 10+ must coup).
+   thresholds (armed at the player's Coup price, 10+ must coup).
    ===================================================================== */
 
 /* ---------- a single coin ---------- */
@@ -104,7 +104,7 @@
   opacity: 0.8;
 }
 
-/* 7+ coins: enough for a Coup. Warmer, a candle-glow behind the pile. */
+/* Enough for a Coup at this player's price (7 with a seal, 10 without). A candle-glow behind the pile. */
 .coins-armed {
   border-color: color-mix(in srgb, var(--gold) 60%, transparent);
   box-shadow:

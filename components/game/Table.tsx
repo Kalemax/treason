@@ -2,11 +2,12 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
-import type { ActionType } from "@/lib/roles";
+import { coupCost, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { PlayerSeat, SEAT_ROLE_LABEL, SeatAvatar, seatRoles } from "./PlayerSeat";
 import { Prompt } from "./Prompt";
 import { ReferencePanel } from "./ReferenceChart";
+import { SealMark } from "./SealMark";
 import type { Send } from "./shared";
 
 /** The Court deck: a face-down stack whose visible thickness follows the number of cards. */
@@ -105,6 +106,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                 index={i}
                 role={roles[p.id]}
                 dimmed={!!targeting && !p.alive}
+                sealsDealt={view.sealsDealt}
               />
             ))}
           </section>
@@ -133,7 +135,8 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                   </div>
                 </div>
                 <div className="my-purse">
-                  <Coins n={me.coins} size="lg" />
+                  <Coins n={me.coins} size="lg" coupAt={coupCost(me)} />
+                  {me.alive && <SealMark seals={me.seals} dealt={view.sealsDealt} size={28} mine />}
                 </div>
               </div>
               <div className="my-cards">

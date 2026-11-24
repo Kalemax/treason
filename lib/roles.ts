@@ -70,8 +70,32 @@ export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
 export const MUST_COUP_AT = 10;
 
+// Sealed Coups. Each player starts with SEALS_PER_PLAYER Coup seals. A Coup made with a seal
+// costs the classic price and breaks the seal; once a player's seals are gone every Coup costs
+// more. The forced Coup at MUST_COUP_AT is unchanged and always affordable, so a kill is never
+// out of reach and the game cannot gridlock.
+//
+// Tuned with `npm run sim -- N seals=0|1|2`. One seal each only trims the Coup's share of card
+// losses from ~45% to ~37% at 3+ players; with none it falls to ~15-19%, Assassination's share
+// doubles, and games run under 10% longer. So no seals are dealt: every Coup costs 10. Set this
+// to 1 for the gentler version; every rules line, price and seat glyph follows it.
+export const SEALS_PER_PLAYER = 0;
+export const SEALED_COUP_COST = 7;
+export const UNSEALED_COUP_COST = 10;
+
+/** What a Coup costs this player right now: 7 with a seal left, 10 without. Missing = no seals. */
+export function coupCost(p: { seals?: number }): number {
+  return (p.seals ?? 0) > 0 ? SEALED_COUP_COST : UNSEALED_COUP_COST;
+}
+
+/** What `action` costs this player. Only the Coup's price depends on who pays it. */
+export function actionCost(action: ActionType, p: { seals?: number }): number {
+  return action === "coup" ? coupCost(p) : ACTIONS[action].cost;
+}
+
 export interface ActionInfo {
   label: string;
+  /** Base price. A Coup's real price depends on the player's seals: use actionCost / coupCost. */
   cost: number;
   needsTarget: boolean;
   /** Character the actor must claim, if any. Claimed actions can be challenged. */
@@ -91,7 +115,7 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: ["magnate"],
     blockers: "anyone",
   },
-  coup: { label: "Coup", cost: 7, needsTarget: true, blockedBy: [], blockers: "none" },
+  coup: { label: "Coup", cost: SEALED_COUP_COST, needsTarget: true, blockedBy: [], blockers: "none" },
   tax: { label: "Tax", cost: 0, needsTarget: false, claim: "magnate", blockedBy: [], blockers: "none" },
   assassinate: {
     label: "Assassinate",

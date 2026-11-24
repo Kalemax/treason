@@ -11,7 +11,18 @@
 //    claiming more characters than you have cards.
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
-import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
+import {
+  ACTIONS,
+  ALL_ROLES,
+  COPIES_PER_ROLE,
+  MUST_COUP_AT,
+  SEALED_COUP_COST,
+  UNSEALED_COUP_COST,
+  actionCost,
+  coupCost,
+  type ActionType,
+  type Role,
+} from "./roles";
 import {
   applyMove,
   availableActions,
@@ -55,6 +66,11 @@ export const TUNE = {
   killBlockCallRate: 0.34,
   /** How many observed claims the assumed call rate is worth. */
   callRatePrior: 8,
+  /**
+   * What an unbroken Coup seal is worth keeping, as a share of the coins it saves on a later
+   * Coup (10 instead of 7). Spending it on a target that doesn't matter much wastes it.
+   */
+  sealKeep: 0.6,
 };
 
 /** How much a bot wants to keep each character (higher = keep). */
@@ -321,7 +337,8 @@ function killValue(g: Game, t: Player): number {
   let v = foeLoss(g, t);
   if (aliveCount(g) > 2) {
     v += Math.min(3, t.coins / 3);
-    if (t.coins >= ACTIONS.coup.cost) v += 1.5;
+    // Can launch a Coup next turn (7 with a seal, 10 without).
+    if (t.coins >= coupCost(t)) v += 1.5;
     if (liveCards(t).length > 1) v += 0.5;
   }
   return v;
@@ -332,7 +349,8 @@ function reach(bot: Player, gain: number): number {
   const before = bot.coins;
   const after = bot.coins + gain;
   let v = 0;
-  if (before < ACTIONS.coup.cost && after >= ACTIONS.coup.cost) v += 1.5;
+  const coup = coupCost(bot);
+  if (before < coup && after >= coup) v += 1.5;
   if (before < ACTIONS.assassinate.cost && after >= ACTIONS.assassinate.cost && hasRole(bot, "shade")) v += 0.8;
   return v;
 }
@@ -370,15 +388,15 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       const amount = Math.min(2, t?.coins ?? 0);
       if (!t || amount === 0) return null;
       let v = amount * (1 + rivalry(g)) + reach(bot, amount);
-      // Keeps them from affording a Coup next turn.
-      if (t.coins >= ACTIONS.coup.cost && t.coins - amount < ACTIONS.coup.cost) v += 2.5;
+      // Keeps them from affording a Coup next turn, at whatever a Coup costs them.
+      if (t.coins >= coupCost(t) && t.coins - amount < coupCost(t)) v += 2.5;
       return v;
     }
     case "assassinate":
-      // The same kill as a Coup for 4 coins less.
-      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) : null;
+      // The same kill as a Coup for 4 coins less; 7 less once my seal is gone.
+      return t ? 0.55 * killValue(g, t) + 1.5 + (coupCost(bot) - ACTIONS.assassinate.cost) : null;
     case "coup":
-      return t ? 0.55 * killValue(g, t) + 1.5 + ACTIONS.coup.cost : null;
+      return t ? 0.55 * killValue(g, t) + 1.5 + coupCost(bot) - sealSpend(g, bot, t) : null;
     case "exchange": {
       // Worth more the weaker the hand.
       const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
@@ -391,7 +409,19 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
 function worth(g: Game, bot: Player, action: ActionType, t?: Player): number | null {
   const v = payoff(g, bot, action, t);
   if (v === null) return null;
-  return openChance(g, bot, action, t) * v - ACTIONS[action].cost;
+  return openChance(g, bot, action, t) * v - actionCost(action, bot);
+}
+
+/**
+ * What breaking my seal on a Coup against `t` gives up: the 3 coins the next Coup will cost
+ * extra, discounted because there may be no next Coup. Nothing if this Coup wins the game.
+ */
+function sealSpend(g: Game, bot: Player, t: Player): number {
+  if ((bot.seals ?? 0) <= 0) return 0;
+  if (foeLoss(g, t) >= TUNE.win) return 0;
+  const full = TUNE.sealKeep * (UNSEALED_COUP_COST - SEALED_COUP_COST);
+  // Stopping a rival who can strike back next turn is what the seal is for.
+  return t.coins >= coupCost(t) || t.coins >= SEALED_COUP_COST ? full / 2 : full;
 }
 
 /** What it costs `bot` if `act` goes through, were it holding `cards` cards. */
