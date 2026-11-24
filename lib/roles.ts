@@ -80,7 +80,7 @@ export const MUST_COUP_AT = 10;
 // Assassination's share doubling and games under 10% longer. One seal keeps the choice of when
 // to spend the cheap Coup; none is the blunt version. Every rules line, price and seat glyph
 // follows this number.
-export const SEALS_PER_PLAYER: number = 1;
+export const SEALS_PER_PLAYER: number = 0;
 export const SEALED_COUP_COST = 7;
 export const UNSEALED_COUP_COST = 10;
 
