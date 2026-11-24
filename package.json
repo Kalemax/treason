@@ -8,7 +8,9 @@
     "start": "next start",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "gallery": "tsx scripts/gallery.tsx"
+    "gallery": "tsx scripts/gallery.tsx",
+    "sim": "tsx scripts/sim.ts",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@upstash/redis": "1.41.0",

@@ -385,3 +385,43 @@
 .deal-card:nth-child(3) {
   --k: 2;
 }
+
+/* ---------- variant note (playtest builds only) ---------- */
+
+.variant-note {
+  width: min(100%, 34rem);
+  padding: 0.7rem 1rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow: var(--shadow-1);
+  animation: home-rise 0.7s var(--ease-out) both;
+}
+
+.variant-note h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display), serif;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  color: var(--gold-2);
+}
+
+.variant-note h2 span {
+  margin-right: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  vertical-align: 0.12em;
+}
+
+.variant-note ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CardFace } from "@/components/cards";
 import { createGameReq, joinGameReq, saveSeat } from "@/lib/client";
 import { ALL_ROLES } from "@/lib/roles";
+import { VARIANT } from "@/lib/variant";
 import { rememberName, useRememberedName } from "@/components/game/Lobby";
 
 const BEATS = [
@@ -85,6 +86,19 @@ export default function Home() {
         <h1 className="logo">Treason</h1>
         <p className="tagline">Bluff, bribe and betray your way to sole power.</p>
       </header>
+
+      {VARIANT.rules.length > 0 && (
+        <section className="variant-note" aria-label="Rules in this version">
+          <h2>
+            <span>Playtest</span> {VARIANT.name}
+          </h2>
+          <ul>
+            {VARIANT.rules.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="fan" role="group" aria-label="The five characters">
         {ALL_ROLES.map((r, i) => (

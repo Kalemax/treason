@@ -11,10 +11,29 @@ import {
   type ActionType,
   type Role,
 } from "./roles";
+import {
+  noteCaught,
+  noteChallenge,
+  noteDeclinedBlock,
+  noteFaced,
+  noteHandChanged,
+  noteLost,
+  noteProven,
+  noteStood,
+  type Dossier,
+} from "./dossier";
 
 export interface Card {
   role: Role;
   revealed: boolean;
+}
+
+/** A bot's temperament, rolled when it joins so no two play quite alike. Both run about -1..1. */
+export interface Persona {
+  /** Appetite for bluffing. */
+  nerve: number;
+  /** Readiness to call a bluff. */
+  doubt: number;
 }
 
 export interface Player {
@@ -25,6 +44,7 @@ export interface Player {
   cards: Card[];
   joinedAt?: number;
   isBot?: boolean;
+  persona?: Persona;
 }
 
 /** A card shown publicly to prove a claim, before it is shuffled back into the Court. */
@@ -91,6 +111,8 @@ export interface Game {
   flash?: Flash | null;
   /** When waiting bots should next act (set on save; see lib/bots.ts). */
   botDueAt?: number | null;
+  /** Public table memory the bots read from (see lib/dossier.ts). Never sent to clients. */
+  dossiers?: Record<string, Dossier>;
 }
 
 export type Move =
@@ -206,6 +228,7 @@ export function addBot(g: Game): Player {
   const base = BOT_NAMES.find((n) => !taken.has(`${n} bot`.toLowerCase())) ?? `Bot${g.players.length + 1}`;
   const p = newPlayer(`${base} Bot`);
   p.isBot = true;
+  p.persona = { nerve: Math.random() * 1.6 - 0.8, doubt: Math.random() * 1.6 - 0.8 };
   g.players.push(p);
   log(g, `${p.name} joined.`);
   return p;
@@ -247,6 +270,7 @@ function startGame(g: Game) {
     ];
   }
   g.deck = deck;
+  g.dossiers = {};
   // The winner of the last game starts; otherwise pick at random.
   const starter =
     g.players.find((p) => p.id === g.lastWinnerId) ?? g.players[Math.floor(Math.random() * g.players.length)];
@@ -368,14 +392,11 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     return resolveAction(g, act);
   }
 
-  g.phase = {
-    type: "respondAction",
-    act,
-    awaiting: alivePlayers(g)
-      .filter((p) => p.id !== me.id)
-      .map((p) => p.id),
-    challengeAllowed: !!info.claim,
-  };
+  const others = alivePlayers(g)
+    .filter((p) => p.id !== me.id)
+    .map((p) => p.id);
+  if (info.claim) noteFaced(g, others);
+  g.phase = { type: "respondAction", act, awaiting: others, challengeAllowed: !!info.claim };
 }
 
 /** Called after an action's claim has survived (or skipped) the challenge stage. */
@@ -446,6 +467,7 @@ function finishExchange(g: Game, me: Player, keep: number[]): void {
   g.deck.push(...returned);
   shuffle(g.deck);
   log(g, `${me.name} exchanges cards with the Court.`);
+  noteHandChanged(g, me.id);
   endTurn(g);
 }
 
@@ -456,8 +478,13 @@ function pass(g: Game, me: Player): void {
   if (phase.type === "respondAction") {
     if (!phase.awaiting.includes(me.id)) throw new GameError("You've already responded");
     phase.awaiting = phase.awaiting.filter((id) => id !== me.id);
+    const info = ACTIONS[phase.act.type];
     if (me.id === phase.act.targetId) phase.act.targetDeclinedBlock = true;
+    // Letting it happen says something about what you hold.
+    if (info.blockers === "anyone" || (info.blockers === "target" && me.id === phase.act.targetId))
+      noteDeclinedBlock(g, me.id, info.blockedBy, DECLINE_TELL[phase.act.type] ?? 0.6);
     if (phase.awaiting.length === 0) {
+      if (phase.challengeAllowed && info.claim) noteStood(g, phase.act.actorId, info.claim);
       resolveAction(g, phase.act);
     }
     return;
@@ -467,6 +494,7 @@ function pass(g: Game, me: Player): void {
     phase.awaiting = phase.awaiting.filter((id) => id !== me.id);
     if (phase.awaiting.length === 0) {
       const blocker = getPlayer(g, phase.block.blockerId);
+      noteStood(g, blocker.id, phase.block.role);
       log(g, `${blocker.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
       endTurn(g);
     }
@@ -474,6 +502,9 @@ function pass(g: Game, me: Player): void {
   }
   throw new GameError("Nothing to respond to");
 }
+
+/** How loudly passing up a block says "I don't hold the blocker" (see lib/dossier.ts). */
+const DECLINE_TELL: Partial<Record<ActionType, number>> = { assassinate: 2.5, steal: 0.9, foreignAid: 0.12 };
 
 export function canChallenge(g: Game, p: Player): boolean {
   const phase = g.phase;
@@ -494,6 +525,7 @@ export function blockOptions(g: Game, p: Player): Role[] {
 function challenge(g: Game, me: Player): void {
   const phase = g.phase;
   if (!canChallenge(g, me)) throw new GameError("You can't challenge right now");
+  noteChallenge(g, me.id);
   if (phase.type === "respondAction") {
     const act = phase.act;
     const actor = getPlayer(g, act.actorId);
@@ -523,14 +555,14 @@ function block(g: Game, me: Player, role: Role): void {
   if (!blockOptions(g, me).includes(role)) throw new GameError("You can't block that way");
   const actor = getPlayer(g, phase.act.actorId);
   log(g, `${me.name} blocks ${actor.name}'s ${ACTIONS[phase.act.type].label} claiming ${roleName(role)}.`);
-  g.phase = {
-    type: "respondBlock",
-    act: phase.act,
-    block: { blockerId: me.id, role },
-    awaiting: alivePlayers(g)
-      .filter((p) => p.id !== me.id)
-      .map((p) => p.id),
-  };
+  // Nobody challenged the action's own claim before the block came in.
+  const claim = ACTIONS[phase.act.type].claim;
+  if (phase.challengeAllowed && claim) noteStood(g, actor.id, claim);
+  const others = alivePlayers(g)
+    .filter((p) => p.id !== me.id)
+    .map((p) => p.id);
+  noteFaced(g, others);
+  g.phase = { type: "respondBlock", act: phase.act, block: { blockerId: me.id, role }, awaiting: others };
 }
 
 // ---------- challenges & influence ----------
@@ -567,6 +599,7 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     if (card.role === phase.claimedRole) {
       // Proven: shuffle the card back into the Court and draw a replacement.
       log(g, `${me.name} reveals ${roleName(card.role)} and wins the challenge.`);
+      noteProven(g, me.id, card.role);
       g.flash = { id: g.logSeq, playerId: me.id, role: card.role };
       g.deck.push(card.role);
       shuffle(g.deck);
@@ -583,6 +616,7 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
 
     // Failed (or declined) to prove: the revealed card is the lost influence.
     log(g, `${me.name} cannot prove the ${roleName(phase.claimedRole)} and loses the challenge.`);
+    noteCaught(g, me.id, phase.claimedRole);
     revealCard(g, me, cardIndex);
     if (phase.block) {
       if (checkGameOver(g)) return;
@@ -613,6 +647,7 @@ function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {
 
 function revealCard(g: Game, p: Player, i: number) {
   p.cards[i].revealed = true;
+  noteLost(g, p.id, p.cards[i].role);
   log(g, `${p.name} loses influence: ${roleName(p.cards[i].role)} is revealed.`);
   if (!isAlive(p)) {
     p.coins = 0; // coins return to the Treasury

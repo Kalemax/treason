@@ -275,3 +275,14 @@
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
+
+/* Rules that differ from the base game (playtest builds only) */
+.ref-house {
+  margin: 0 0 0.2rem;
+  padding: 0.35rem 0.5rem 0.35rem 1.4rem;
+  border-radius: var(--radius-sm);
+  background: rgba(143, 106, 28, 0.14);
+  color: var(--ink);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}

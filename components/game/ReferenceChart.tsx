@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
+import { VARIANT } from "@/lib/variant";
 
 interface Entry {
   role?: Role;
@@ -77,6 +78,16 @@ export function ReferenceChart() {
           Take one action per turn. <span>{MUST_COUP_AT}+ coins: you must Coup.</span>
         </p>
       </header>
+      {VARIANT.rules.length > 0 && (
+        <>
+          <h3 className="ref-group">{VARIANT.name}</h3>
+          <ul className="ref-house">
+            {VARIANT.rules.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3 className="ref-group">Anyone may</h3>
       <ul className="ref-list">
         {GENERAL.map((e) => (

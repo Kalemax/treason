@@ -15,8 +15,13 @@ if (!redis && process.env.VERCEL) {
   console.warn("No Redis configured: games will not persist between serverless invocations.");
 }
 
-const gameKey = (code: string) => `treason:game:${code}`;
-const verKey = (code: string) => `treason:ver:${code}`;
+// Preview deployments of different branches share one database but not one rule set, and a game
+// saved under one set of rules must never be loaded under another. Each branch gets its own keys.
+const branch = process.env.VERCEL_ENV === "preview" ? process.env.VERCEL_GIT_COMMIT_REF : undefined;
+const NS = branch ? `treason:${branch.replace(/[^a-zA-Z0-9]+/g, "-")}` : "treason";
+
+const gameKey = (code: string) => `${NS}:game:${code}`;
+const verKey = (code: string) => `${NS}:ver:${code}`;
 
 // Local fallback
 const mem: Map<string, string> = ((globalThis as { __treasonMem?: Map<string, string> }).__treasonMem ??= new Map());
@@ -107,7 +112,7 @@ export async function mutateGame<T>(code: string, fn: (g: Game) => T): Promise<{
 
 // Lobby presence: last poll time per player token, kept apart from the game record so
 // polling never contends with real moves.
-const seenKey = (code: string) => `treason:seen:${code}`;
+const seenKey = (code: string) => `${NS}:seen:${code}`;
 
 export async function touchPresence(code: string, token: string): Promise<Record<string, number>> {
   const now = Date.now();

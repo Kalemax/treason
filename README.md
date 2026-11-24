@@ -15,11 +15,32 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 
 General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
 
+## Bots
+
+The host can seat bots in the lobby. They bluff, they call bluffs on judgement, and they are
+never certain unless the cards make it so:
+
+- Every choice is weighed in coins and then drawn at random with better options more likely, so
+  the same position does not always get the same move. Each bot also rolls its own temperament
+  (appetite for bluffing, readiness to challenge) when it sits down.
+- To judge a claim they count cards (their own hand plus everything face up) and read the table:
+  what you have claimed before, whether you took a hit you could have blocked, whether you have
+  been caught, whether you are claiming more characters than you have cards. They never see a
+  hidden card. That public memory lives in `lib/dossier.ts`.
+- They adapt: a table that never challenges gets bluffed more, and a known liar gets called more.
+
+`npm run sim` plays a few thousand bot games and prints how often bots bluff, how often bluffs
+and honest claims get called, how cards are lost, and win rates against the old honest bot
+(`scripts/legacyBot.ts`) and against scripted players. Use it after any rules change; the
+numbers the bots' judgement rests on are in `TUNE` at the top of `lib/bots.ts`.
+
 ## Changing the rules
 
 - `lib/roles.ts` — characters, actions, costs, who can block what, starting coins, player limits.
 - `lib/engine.ts` — the turn/challenge/block state machine (server only).
 - `lib/view.ts` — what each player is allowed to see.
+- `lib/bots.ts` — bot decisions; `lib/dossier.ts` — the public table memory they read.
+- `lib/variant.ts` — names a rules variant and lists its changes (shown on the home page and in the reference).
 - `components/cards/` — the cards: frame (`CardFace`), back (`CardBack`), and one illustrated portrait per character in `portraits/` (see the README there).
 - `components/game/` — the screens: table, seats, prompt, reference chart, lobby. `components/GameClient.tsx` only owns polling and state.
 - `app/styles/` — one stylesheet per area; `theme.css` holds the palette and shared primitives.
