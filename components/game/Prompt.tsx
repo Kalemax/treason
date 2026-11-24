@@ -180,7 +180,9 @@ export function Prompt({
 
       let stakes: string | null = null;
       if (mine && you) {
-        if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
+        if (targetIsMe && ACTIONS[act.type].spoils && me.cards.filter((c) => !c.revealed).length === 1)
+          stakes = "Let it through and you are exiled. The Shade takes your coins.";
+        else if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
         else if (you.canChallenge) stakes = "Call the bluff: whoever is wrong loses a card.";
         else if (you.blockOptions.length) stakes = `Only a ${you.blockOptions.map((r) => ROLES[r].name).join(" or ")} can stop it.`;
@@ -254,7 +256,11 @@ export function Prompt({
         >
           {mine ? (
             <>
-              <p className="claim-stakes">Call the bluff: whoever is wrong loses a card.</p>
+              <p className="claim-stakes">
+                {actorIsMe && ACTIONS[phase.act.type].refundIfBlocked
+                  ? `Allow it and your ${ACTIONS[phase.act.type].cost} coins come back. Call the bluff: whoever is wrong loses a card.`
+                  : "Call the bluff: whoever is wrong loses a card."}
+              </p>
               <div className="respond-row">
                 <button className="btn danger respond-btn challenge" disabled={busy} onClick={() => send({ type: "challenge" })}>
                   <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">

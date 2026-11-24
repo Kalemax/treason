@@ -25,7 +25,13 @@ const GENERAL: Entry[] = [
 
 const CHARACTERS: Entry[] = [
   { role: "magnate", action: "Tax", effect: "Take 3 coins", blocks: "Foreign Aid" },
-  { role: "shade", action: "Assassinate", cost: "Pay 3", effect: "Target loses an influence", blockedBy: "Warden" },
+  {
+    role: "shade",
+    action: "Assassinate",
+    cost: "Pay 3",
+    effect: "Target loses an influence. Refunded if blocked; exile them to take their coins",
+    blockedBy: "Warden",
+  },
   { role: "envoy", action: "Exchange", effect: "Swap cards with the deck", blocks: "stealing" },
   { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Envoy" },
   { role: "warden", action: "No action", blocks: "assassination" },

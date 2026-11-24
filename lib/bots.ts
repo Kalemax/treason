@@ -53,6 +53,8 @@ export const TUNE = {
   /** Chance the player being blocked calls the block; higher when the block saves a card. */
   blockCallRate: 0.25,
   killBlockCallRate: 0.34,
+  /** The same, when the action's cost comes back if the block stands: less reason to call. */
+  refundedKillBlockCallRate: 0.27,
   /** How many observed claims the assumed call rate is worth. */
   callRatePrior: 8,
 };
@@ -284,11 +286,17 @@ export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): 
     // How much more (or less) than expected this opponent has been calling.
     const habit = (fd.challenged + base * prior) / (fd.faced + prior) / base;
     let q: number;
-    if (blocking) q = f.id === blocking.actorId ? (kill ? TUNE.killBlockCallRate : TUNE.blockCallRate) : base * 0.4;
+    if (blocking) q = f.id === blocking.actorId ? actorBlockCallRate(blocking.type) : base * 0.4;
     else q = base * (liveCards(f).length === 1 ? 0.7 : 1);
     quiet *= 1 - Math.min(0.92, q * habit * heat);
   }
   return 1 - quiet;
+}
+
+/** How readily the player behind `action` calls a block of it. */
+function actorBlockCallRate(action: ActionType): number {
+  if (!KILLS.includes(action)) return TUNE.blockCallRate;
+  return ACTIONS[action].refundIfBlocked ? TUNE.refundedKillBlockCallRate : TUNE.killBlockCallRate;
 }
 
 // ---------------------------------------------------------------- what things are worth
@@ -337,16 +345,22 @@ function reach(bot: Player, gain: number): number {
   return v;
 }
 
+/** Chances that `t` blocks `action` aimed at them with the card, and without it. */
+function targetBlock(g: Game, bot: Player, action: ActionType, t: Player): { honest: number; bluff: number } {
+  let lacks = 1;
+  for (const r of ACTIONS[action].blockedBy) lacks *= 1 - holdChance(g, bot, t, r);
+  const bluffs = KILLS.includes(action) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
+  return { honest: (1 - lacks) * 0.95, bluff: lacks * bluffs };
+}
+
 /** Chance nobody blocks `action` (aimed at `t`, if targeted). */
 function openChance(g: Game, bot: Player, action: ActionType, t?: Player): number {
   const info = ACTIONS[action];
   if (info.blockers === "none" || !info.blockedBy.length) return 1;
   if (info.blockers === "target") {
     if (!t) return 1;
-    let lacks = 1;
-    for (const r of info.blockedBy) lacks *= 1 - holdChance(g, bot, t, r);
-    const bluffs = KILLS.includes(action) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
-    return 1 - ((1 - lacks) * 0.95 + lacks * bluffs);
+    const { honest, bluff } = targetBlock(g, bot, action, t);
+    return 1 - (honest + bluff);
   }
   let open = 1;
   for (const f of opponents(g, bot)) {
@@ -375,8 +389,8 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       return v;
     }
     case "assassinate":
-      // The same kill as a Coup for 4 coins less.
-      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) : null;
+      // The same kill as a Coup for 4 coins less, plus their purse if it is their last card.
+      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) + spoils(bot, action, t) : null;
     case "coup":
       return t ? 0.55 * killValue(g, t) + 1.5 + ACTIONS.coup.cost : null;
     case "exchange": {
@@ -387,11 +401,45 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
   }
 }
 
+/** What I gain from the target's purse if `action` exiles them (see `spoils` in lib/roles.ts). */
+function spoils(bot: Player, action: ActionType, t: Player): number {
+  if (!ACTIONS[action].spoils || liveCards(t).length !== 1 || t.coins <= 0) return 0;
+  return t.coins + reach(bot, t.coins);
+}
+
+/**
+ * For an action refunded when blocked: how often I expect to call the target's block (as seen in
+ * `npm run sim`). A block on their last card almost always; otherwise, with my cost safe, rarely.
+ */
+const BREAK_BLUFF = { lastCard: 0.9, more: 0.15 };
+/** ...what a blocked turn costs me all the same (a turn not spent on Income). */
+const BLOCKED_TURN = 1;
+/** ...and how much a Coup I can still make next turn is worth, against making it now. */
+const COUP_LATER = 0.6;
+
 /** What an action is worth to take, allowing for its cost and the chance it is blocked. */
 function worth(g: Game, bot: Player, action: ActionType, t?: Player): number | null {
   const v = payoff(g, bot, action, t);
   if (v === null) return null;
-  return openChance(g, bot, action, t) * v - ACTIONS[action].cost;
+  const open = openChance(g, bot, action, t);
+  const { cost, refundIfBlocked } = ACTIONS[action];
+  if (!refundIfBlocked) return open * v - cost;
+  // Refunded when blocked: the cost is only paid when it lands. A block is sometimes a bluff I
+  // can break; a block that stands loses me the turn, but if I can Coup anyway the kill is only
+  // put off.
+  let lands = open;
+  let fallback = -BLOCKED_TURN;
+  let calledTruth = 0;
+  if (t && ACTIONS[action].blockers === "target") {
+    const { honest, bluff } = targetBlock(g, bot, action, t);
+    const call = liveCards(t).length === 1 ? BREAK_BLUFF.lastCard : BREAK_BLUFF.more;
+    lands += bluff * call;
+    // Calling a block that turns out true costs me a card.
+    calledTruth = honest * call * ownLoss(liveCards(bot).length);
+    if (KILLS.includes(action) && bot.coins >= ACTIONS.coup.cost)
+      fallback += COUP_LATER * (payoff(g, bot, "coup", t)! - ACTIONS.coup.cost);
+  }
+  return lands * (v - cost) + (1 - lands) * fallback - calledTruth;
 }
 
 /** What it costs `bot` if `act` goes through, were it holding `cards` cards. */
@@ -529,6 +577,8 @@ function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respon
     // My action goes ahead after all.
     const target = g.players.find((x) => x.id === act.targetId);
     win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (KILLS.includes(act.type) ? 0.5 : 1);
+    // If the block stands I get the cost back; if I break it, the cost stays spent.
+    if (ACTIONS[act.type].refundIfBlocked) win -= ACTIONS[act.type].cost;
   }
   const ev = p * win - (1 - p) * ownLoss(liveCards(bot).length) * TUNE.caution + doubt(bot);
   return pick(

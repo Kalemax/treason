@@ -20,7 +20,7 @@ function actionEffect(a: ActionType): string {
     case "tax":
       return "Take 3 coins";
     case "assassinate":
-      return "Target loses a card";
+      return "Kill · refund if blocked · spoils";
     case "steal":
       return "Take 2 from a player";
     case "exchange":

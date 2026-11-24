@@ -34,7 +34,7 @@ export const ROLES: Record<Role, RoleInfo> = {
   shade: {
     name: "Shade",
     epithet: "Knife in the Dark",
-    action: "Assassinate: pay 3 coins, target loses an influence.",
+    action: "Assassinate: pay 3, target loses an influence. Refunded if blocked; take an exiled target's coins.",
     color: "#22232b",
     accent: "#e0413a",
   },
@@ -80,6 +80,10 @@ export interface ActionInfo {
   blockedBy: Role[];
   /** Who may block: anyone, or only the target. */
   blockers: "anyone" | "target" | "none";
+  /** The cost comes back to the actor if a block stops the action. */
+  refundIfBlocked?: boolean;
+  /** If the action's target is exiled during it, the actor takes the target's coins. */
+  spoils?: boolean;
 }
 
 export const ACTIONS: Record<ActionType, ActionInfo> = {
@@ -100,6 +104,8 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     claim: "shade",
     blockedBy: ["warden"],
     blockers: "target",
+    refundIfBlocked: true,
+    spoils: true,
   },
   steal: {
     label: "Steal",

@@ -10,7 +10,10 @@ export interface Variant {
 }
 
 export const VARIANT: Variant = {
-  id: "base",
-  name: "Base game",
-  rules: [],
+  id: "assassin-buff",
+  name: "Sharper Shade",
+  rules: [
+    "A blocked assassination costs nothing: the Shade gets the 3 coins back.",
+    "An assassination that exiles its target gives the Shade all of that player's coins.",
+  ],
 };

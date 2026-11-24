@@ -97,6 +97,57 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       { currentPlayerId: ISOLDE, you: { actions: [], canChallenge: true, blockOptions: ["warden"] } },
     ),
   },
+  respondAssassinateLastCard: {
+    label: "Respond: assassinated on my last card (the Shade would take my coins)",
+    view: view(
+      { type: "respondAction", act: { type: "assassinate", actorId: ISOLDE, targetId: ME }, awaiting: [ME], challengeAllowed: false },
+      {
+        currentPlayerId: ISOLDE,
+        players: six(6, [up("magnate"), lost("corsair")]),
+        you: { actions: [], canChallenge: false, blockOptions: ["warden"] },
+      },
+    ),
+  },
+  myAssassinationBlocked: {
+    label: "My assassination was blocked (allow: fee refunded)",
+    view: view(
+      {
+        type: "respondBlock",
+        act: { type: "assassinate", actorId: ME, targetId: CASSIUS },
+        block: { blockerId: CASSIUS, role: "warden" },
+        awaiting: [ME, ISOLDE, BRAM, FENWICK],
+      },
+      { players: six(2), you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  spoilsTaken: {
+    label: "Log: a blocked fee refunded, then spoils taken",
+    view: view(
+      { type: "action" },
+      {
+        currentPlayerId: CASSIUS,
+        players: [
+          player(ME, "Rowan", 11, [up("shade"), up("corsair")]),
+          player(ISOLDE, "Isolde", 3, [down, down]),
+          player(BRAM, "Bram", 0, [lost("envoy"), lost("shade")], true),
+          player(CASSIUS, "Cassius", 2, [down, down]),
+          player(ODETTE, "Odette", 0, [lost("warden"), lost("envoy")], true),
+          player(FENWICK, "Fenwick the Unready", 9, [down, down]),
+        ],
+        log: [
+          ...LOG,
+          { id: 8, text: "Rowan claims Shade and pays 3 to assassinate Isolde." },
+          { id: 9, text: "Isolde blocks Rowan's Assassinate claiming Warden." },
+          { id: 10, text: "Isolde's block stands. Assassinate fails." },
+          { id: 11, text: "Rowan gets the 3 coins back." },
+          { id: 12, text: "Rowan claims Shade and pays 3 to assassinate Bram." },
+          { id: 13, text: "Bram loses influence: Envoy is revealed." },
+          { id: 14, text: "Bram has been exiled." },
+          { id: 15, text: "Rowan takes 6 coins from Bram's purse." },
+        ],
+      },
+    ),
+  },
   respondTax: {
     label: "Respond: someone claims Tax (challenge / allow)",
     view: view(

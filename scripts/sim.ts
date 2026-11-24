@@ -73,9 +73,16 @@ interface Tally {
   /** Bots' estimate that a claim is a bluff (in tenths) against how often it was: [claims, lies]. */
   calib: [number, number][];
   calibBlock: [number, number][];
+  /** How each assassination attempt ended (see `hit` below), and coins taken as spoils. */
+  hits: Record<string, number>;
+  /** Cards lost, to any cause, while an assassination was being resolved. */
+  hitLosses: number;
+  spoils: number;
+  /** Bots' choice when both a Coup and an Assassinate could finish a target holding 3+ coins. */
+  finisher: Record<string, number>;
 }
 
-const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]) });
+const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]), hits: {}, hitLosses: 0, spoils: 0, finisher: {} });
 const bump = (o: Record<string, number>, k: string, by = 1) => (o[k] = (o[k] ?? 0) + by);
 
 function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
@@ -93,6 +100,25 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
   for (const k of order) bump(t.seats, k);
 
   let open: { by: string; lie: number } | null = null;
+  // The assassination in progress: its target, and the log and card losses when it began.
+  let hit: { targetId: string; logFrom: number; kills: number; lost: number } | null = null;
+  const allLost = () => Object.values(t.deaths).reduce((a, b) => a + b, 0);
+  const closeHit = () => {
+    if (!hit) return;
+    const text = g.log.filter((e) => e.id > hit!.logFrom).map((e) => e.text).join("\n");
+    const killed = (t.deaths.assassinate ?? 0) > hit.kills;
+    const target = g.players.find((x) => x.id === hit!.targetId)!;
+    const then = killed ? "kill" : /block stands/.test(text) ? "blocked" : !isAlive(target) ? "target exiled by the challenge" : "nothing";
+    let end: string;
+    if (/cannot prove the Shade/.test(text)) end = "Shade caught bluffing";
+    else if (/reveals Shade and wins/.test(text)) end = `Shade proven, challenger loses, then ${then}`;
+    else if (/block stands/.test(text)) end = "blocked (refund)";
+    else if (/cannot prove the Warden/.test(text)) end = `Warden bluff caught, then ${then}`;
+    else end = then;
+    bump(t.hits, end);
+    t.hitLosses += allLost() - hit.lost;
+    hit = null;
+  };
   let steps = 0;
   while (g.phase.type !== "ended") {
     const p = pendingBots(g)[0];
@@ -107,6 +133,11 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
       move = brains[kind](g, p);
     } catch {
       move = fallbackMove(g, p);
+    }
+    if (ph.type === "action" && kind === "bot" && move.type === "action" && (move.action === "coup" || move.action === "assassinate")) {
+      const target = g.players.find((x) => x.id === (move as { targetId?: string }).targetId);
+      if (target && p.coins >= ACTIONS.coup.cost && p.coins < 10 && liveCards(target).length === 1 && target.coins >= 3)
+        bump(t.finisher, move.action);
     }
     const lostBefore = g.players.reduce((n, x) => n + x.cards.filter((c) => c.revealed).length, 0);
     // What the responding bots make of a claim, against the truth of it.
@@ -144,6 +175,13 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
       if (lost > 1) bump(t.deaths, actType, lost - 1);
     }
 
+    const after = (g.phase as { type: string }).type;
+    if (after === "action" || after === "ended") closeHit();
+    if (move.type === "action" && move.action === "assassinate" && after !== "action") {
+      const target = g.players.find((x) => x.id === move.targetId)!;
+      hit = { targetId: target.id, logFrom: g.logSeq - 1, kills: t.deaths.assassinate ?? 0, lost: allLost() - lost };
+    }
+
     if (move.type === "action") {
       t.turns++;
       bump(t.actions, `${kind}:${move.action}`);
@@ -158,7 +196,8 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
       }
     } else if (move.type === "block") {
       const lie = hasRole(p, move.role) ? 0 : 1;
-      const key = DETAIL && ph.type === "respondAction" ? `${kind} block ${ph.act.type}` : `${kind} block`;
+      const last = liveCards(p).length === 1 && ph.type === "respondAction" && ph.act.type === "assassinate" ? " (last card)" : "";
+      const key = DETAIL && ph.type === "respondAction" ? `${kind} block ${ph.act.type}${last}` : `${kind} block`;
       const c = (t.claims[key] ??= { made: [0, 0], called: [0, 0] });
       c.made[lie]++;
       open = { by: key, lie };
@@ -166,6 +205,11 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
       t.claims[open.by].called[open.lie]++;
       open = null;
     }
+  }
+  closeHit();
+  for (const e of g.log) {
+    const m = /takes (\d+) coins? from .*'s purse/.exec(e.text);
+    if (m) t.spoils += Number(m[1]);
   }
   t.games++;
   bump(t.wins, kindOf.get((g.phase as { winnerId: string }).winnerId)!);
@@ -187,6 +231,13 @@ function report(title: string, t: Tally) {
     console.log(`  bots' bluff estimate vs truth: ${t.calib.map((b, i) => (b[0] > 20 ? `${i * 10}s:${pct(b[1], b[0])}(${b[0]})` : "")).filter(Boolean).join("  ")}`);
   if (t.calibBlock.some((b) => b[0]))
     console.log(`  ...for blocks of their own action:  ${t.calibBlock.map((b, i) => (b[0] > 20 ? `${i * 10}s:${pct(b[1], b[0])}(${b[0]})` : "")).filter(Boolean).join("  ")}`);
+  const hits = Object.values(t.hits).reduce((a, b) => a + b, 0);
+  if (hits)
+    console.log(`  assassinations: ${hits} (${(hits / t.games).toFixed(2)}/game): ${Object.entries(t.hits).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, hits)}`).join(", ")}`);
+  if (hits) console.log(`  cards lost while an assassination was resolved, to any cause (kill, or a challenge over it): ${pct(t.hitLosses, deaths)}`);
+  console.log(`  spoils taken: ${(t.spoils / Math.max(1, t.games)).toFixed(2)} coins/game`);
+  const fin = (t.finisher.coup ?? 0) + (t.finisher.assassinate ?? 0);
+  if (fin) console.log(`  finishing a last-card target with 3+ coins, able to afford either: assassinate ${pct(t.finisher.assassinate ?? 0, fin)} of ${fin}`);
   const kinds = Object.keys(t.seats);
   if (kinds.length > 1)
     console.log(`  wins per seat: ${kinds.map((k) => `${k} ${pct(t.wins[k] ?? 0, t.seats[k])}`).join(", ")}  (even = ${pct(1, Object.values(t.seats).reduce((a, b) => a + b, 0) / t.games)})`);

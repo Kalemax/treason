@@ -8,7 +8,7 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 | Character | Action | Counteraction |
 | --- | --- | --- |
 | Magnate | Tax: take 3 coins | Blocks Foreign Aid |
-| Shade | Assassinate: pay 3, target loses an influence | — |
+| Shade | Assassinate: pay 3, target loses an influence. The 3 come back if a Warden block stops it; if it exiles the target, the Shade takes their coins | — |
 | Corsair | Steal: take 2 coins from a player | Blocks stealing |
 | Envoy | Exchange: draw 2 from the Court, return 2 | Blocks stealing |
 | Warden | — | Blocks assassination |
