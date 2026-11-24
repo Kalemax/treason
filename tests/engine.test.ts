@@ -1,7 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyMove, createGame, idleLobbyPlayers, joinGame, LOBBY_IDLE_MS, type Game, type Player } from "../lib/engine";
-import type { Role } from "../lib/roles";
+import { ACTIONS, type Role } from "../lib/roles";
+
+/** Runs `body` with the spoils switch (SHADE_SPOILS) set as given, then restores it. */
+function withSpoils(on: boolean, body: () => void): () => void {
+  return () => {
+    const was = ACTIONS.assassinate.spoils;
+    ACTIONS.assassinate.spoils = on;
+    try {
+      body();
+    } finally {
+      ACTIONS.assassinate.spoils = was;
+    }
+  };
+}
 
 function setup(n: number): { g: Game; ps: Player[] } {
   const { game: g } = createGame("TEST", "P0");
@@ -144,7 +157,7 @@ test("Shade on their last card who calls a true block is exiled; the refund goes
   assert.equal(g.currentPlayerId, ps[1].id);
 });
 
-test("double danger: bluffed Warden loses both influence, fee stays spent, Shade takes the purse", () => {
+test("double danger: bluffed Warden loses both influence, fee stays spent, Shade takes the purse (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   give(ps[0], "shade", "magnate");
   give(ps[1], "envoy", "corsair");
@@ -160,9 +173,9 @@ test("double danger: bluffed Warden loses both influence, fee stays spent, Shade
   assert.equal(ps[0].coins, 6);
   assert.ok(lastLines(g, 3).includes(`${ps[0].name} takes 6 coins from ${ps[1].name}'s purse.`));
   assert.equal(g.currentPlayerId, ps[2].id);
-});
+}));
 
-test("spoils: assassinating a player's last card takes their coins", () => {
+test("spoils: assassinating a player's last card takes their coins (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   ps[0].coins = 3;
   ps[1].cards[0].revealed = true;
@@ -173,9 +186,9 @@ test("spoils: assassinating a player's last card takes their coins", () => {
   assert.equal(ps[1].coins, 0);
   assert.equal(ps[0].coins, 5);
   assert.equal(g.currentPlayerId, ps[2].id);
-});
+}));
 
-test("no spoils while the target survives, or for a Coup", () => {
+test("no spoils while the target survives, or for a Coup (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   ps[0].coins = 3;
   ps[1].coins = 5;
@@ -193,9 +206,9 @@ test("no spoils while the target survives, or for a Coup", () => {
   assert.equal(influenceOf(two.ps[1]), 0);
   assert.equal(two.ps[0].coins, 0);
   assert.equal(two.ps[1].coins, 0);
-});
+}));
 
-test("spoils: a last-card target caught bluffing the Warden is exiled by the assassination all the same", () => {
+test("spoils: a last-card target caught bluffing the Warden is exiled by the assassination all the same (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   give(ps[0], "shade", "magnate");
   give(ps[1], "envoy", "corsair");
@@ -209,9 +222,9 @@ test("spoils: a last-card target caught bluffing the Warden is exiled by the ass
   assert.equal(influenceOf(ps[1]), 0);
   assert.equal(ps[0].coins, 4);
   assert.equal(g.currentPlayerId, ps[2].id);
-});
+}));
 
-test("spoils: a last-card target who calls a true Shade and loses is exiled by it all the same", () => {
+test("spoils: a last-card target who calls a true Shade and loses is exiled by it all the same (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   give(ps[0], "shade", "magnate");
   give(ps[1], "envoy", "corsair");
@@ -224,9 +237,9 @@ test("spoils: a last-card target who calls a true Shade and loses is exiled by i
   assert.equal(influenceOf(ps[1]), 0);
   assert.equal(ps[0].coins, 2);
   assert.equal(g.currentPlayerId, ps[2].id);
-});
+}));
 
-test("a bystander who calls a true Shade and is exiled pays no spoils", () => {
+test("a bystander who calls a true Shade and is exiled pays no spoils (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   give(ps[0], "shade", "magnate");
   give(ps[2], "envoy", "corsair");
@@ -240,9 +253,9 @@ test("a bystander who calls a true Shade and is exiled pays no spoils", () => {
   assert.equal(ps[2].coins, 0);
   assert.equal(ps[0].coins, 0);
   assert.equal(g.phase.type, "respondAction"); // the target may still block
-});
+}));
 
-test("Shade caught bluffing: fee refunded, no spoils", () => {
+test("Shade caught bluffing: fee refunded, no spoils (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   give(ps[0], "magnate", "corsair");
   ps[1].cards[0].revealed = true;
@@ -254,9 +267,9 @@ test("Shade caught bluffing: fee refunded, no spoils", () => {
   assert.equal(ps[0].coins, 3);
   assert.equal(ps[1].coins, 5);
   assert.equal(influenceOf(ps[1]), 1);
-});
+}));
 
-test("two players: the winning assassination still takes the purse", () => {
+test("two players: the winning assassination still takes the purse (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(2);
   ps[0].coins = 3;
   ps[1].cards[0].revealed = true;
@@ -266,9 +279,9 @@ test("two players: the winning assassination still takes the purse", () => {
   assert.equal(g.phase.type, "ended");
   assert.equal(g.lastWinnerId, ps[0].id);
   assert.equal(ps[0].coins, 6);
-});
+}));
 
-test("spoils can carry the Shade past the forced-Coup mark; the Coup comes next turn", () => {
+test("spoils can carry the Shade past the forced-Coup mark; the Coup comes next turn (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   ps[0].coins = 8;
   ps[1].cards[0].revealed = true;
@@ -280,9 +293,9 @@ test("spoils can carry the Shade past the forced-Coup mark; the Coup comes next 
   assert.throws(() => applyMove(g, ps[0].id, { type: "action", action: "tax" }));
   applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[2].id });
   assert.equal(ps[0].coins, 5);
-});
+}));
 
-test("a loss that leaves the target alive keeps the spoils pending until the last card", () => {
+test("a loss that leaves the target alive keeps the spoils pending until the last card (spoils on)", withSpoils(true, () => {
   const { g, ps } = setup(3);
   ps[0].coins = 3;
   ps[1].coins = 4;
@@ -292,7 +305,71 @@ test("a loss that leaves the target alive keeps the spoils pending until the las
   assert.equal((g.phase as { spoilsTo?: string }).spoilsTo, ps[0].id);
   applyMove(g, ps[1].id, { type: "reveal", cardIndex: 1 });
   assert.equal(ps[1].coins, 4);
-});
+}));
+
+// Refund-only build (the default): an exiled player's coins go to the Treasury, as in the base game.
+test("spoils off: assassinating a last card sends the target's coins to the Treasury", withSpoils(false, () => {
+  const { g, ps } = setup(3);
+  ps[0].coins = 3;
+  ps[1].cards[0].revealed = true;
+  ps[1].coins = 5;
+  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
+  allPass(g);
+  assert.equal(influenceOf(ps[1]), 0);
+  assert.equal(ps[1].coins, 0);
+  assert.equal(ps[0].coins, 0);
+  assert.ok(!g.log.some((e) => /purse/.test(e.text)));
+}));
+
+test("spoils off: double danger exiles the target, the fee stays spent and nothing is taken", withSpoils(false, () => {
+  const { g, ps } = setup(3);
+  give(ps[0], "shade", "magnate");
+  give(ps[1], "envoy", "corsair");
+  ps[0].coins = 3;
+  ps[1].coins = 6;
+  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
+  applyMove(g, ps[1].id, { type: "block", role: "warden" });
+  applyMove(g, ps[0].id, { type: "challenge" });
+  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 });
+  assert.equal(influenceOf(ps[1]), 0);
+  assert.equal(ps[1].coins, 0);
+  assert.equal(ps[0].coins, 0);
+}));
+
+test("spoils off: a last-card target who calls a true Shade and loses keeps nothing for the Shade", withSpoils(false, () => {
+  const { g, ps } = setup(3);
+  give(ps[0], "shade", "magnate");
+  give(ps[1], "envoy", "corsair");
+  ps[1].cards[1].revealed = true;
+  ps[0].coins = 3;
+  ps[1].coins = 4;
+  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
+  applyMove(g, ps[1].id, { type: "challenge" });
+  applyMove(g, ps[0].id, { type: "reveal", cardIndex: 0 });
+  assert.equal(influenceOf(ps[1]), 0);
+  assert.equal(ps[0].coins, 0);
+  assert.equal(ps[1].coins, 0);
+}));
+
+test("spoils off: two players, the winning assassination takes nothing", withSpoils(false, () => {
+  const { g, ps } = setup(2);
+  ps[0].coins = 3;
+  ps[1].cards[0].revealed = true;
+  ps[1].coins = 6;
+  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
+  allPass(g);
+  assert.equal(g.phase.type, "ended");
+  assert.equal(ps[0].coins, 0);
+}));
+
+test("spoils off: a 2-card target choosing a card carries no pending spoils", withSpoils(false, () => {
+  const { g, ps } = setup(3);
+  ps[0].coins = 3;
+  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
+  allPass(g);
+  assert.equal(g.phase.type, "loseInfluence");
+  assert.equal((g.phase as { spoilsTo?: string }).spoilsTo, undefined);
+}));
 
 test("failed challenge of assassin by target, then target may still block", () => {
   const { g, ps } = setup(3);

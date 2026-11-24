@@ -1,7 +1,7 @@
 // Hand-written game views for the /dev preview pages (development only). They let every
 // screen and phase be seen without playing a real game into that state.
 import type { LogEntry } from "./engine";
-import type { Role } from "./roles";
+import { SHADE_SPOILS, type Role } from "./roles";
 import type { GameView, PublicCard, PublicPhase, PublicPlayer } from "./view";
 
 const up = (role: Role): PublicCard => ({ role, revealed: false });
@@ -98,7 +98,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     ),
   },
   respondAssassinateLastCard: {
-    label: "Respond: assassinated on my last card (the Shade would take my coins)",
+    label: `Respond: assassinated on my last card${SHADE_SPOILS ? " (the Shade would take my coins)" : ""}`,
     view: view(
       { type: "respondAction", act: { type: "assassinate", actorId: ISOLDE, targetId: ME }, awaiting: [ME], challengeAllowed: false },
       {
@@ -121,13 +121,13 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     ),
   },
   spoilsTaken: {
-    label: "Log: a blocked fee refunded, then spoils taken",
+    label: SHADE_SPOILS ? "Log: a blocked fee refunded, then spoils taken" : "Log: a blocked fee refunded, then a kill",
     view: view(
       { type: "action" },
       {
         currentPlayerId: CASSIUS,
         players: [
-          player(ME, "Rowan", 11, [up("shade"), up("corsair")]),
+          player(ME, "Rowan", SHADE_SPOILS ? 11 : 5, [up("shade"), up("corsair")]),
           player(ISOLDE, "Isolde", 3, [down, down]),
           player(BRAM, "Bram", 0, [lost("envoy"), lost("shade")], true),
           player(CASSIUS, "Cassius", 2, [down, down]),
@@ -143,7 +143,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
           { id: 12, text: "Rowan claims Shade and pays 3 to assassinate Bram." },
           { id: 13, text: "Bram loses influence: Envoy is revealed." },
           { id: 14, text: "Bram has been exiled." },
-          { id: 15, text: "Rowan takes 6 coins from Bram's purse." },
+          ...(SHADE_SPOILS ? [{ id: 15, text: "Rowan takes 6 coins from Bram's purse." }] : []),
         ],
       },
     ),

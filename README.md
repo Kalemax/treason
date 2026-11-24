@@ -8,12 +8,17 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 | Character | Action | Counteraction |
 | --- | --- | --- |
 | Magnate | Tax: take 3 coins | Blocks Foreign Aid |
-| Shade | Assassinate: pay 3, target loses an influence. The 3 come back if a Warden block stops it; if it exiles the target, the Shade takes their coins | — |
+| Shade | Assassinate: pay 3, target loses an influence. The 3 come back if a Warden block stops it | — |
 | Corsair | Steal: take 2 coins from a player | Blocks stealing |
 | Envoy | Exchange: draw 2 from the Court, return 2 | Blocks stealing |
 | Warden | — | Blocks assassination |
 
 General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
+
+This build is the **Sharper Shade** variant: a blocked assassination refunds its 3 coins. Setting
+`SHADE_SPOILS` in `lib/roles.ts` to `true` builds **Sharper Shade with Spoils**, where an
+assassination that exiles its target also gives the Shade all of that player's coins. The card
+text, reference chart, prompts and variant name follow that one flag.
 
 ## Bots
 

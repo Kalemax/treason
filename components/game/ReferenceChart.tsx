@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
-import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
+import { ACTIONS, MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { VARIANT } from "@/lib/variant";
 
 interface Entry {
@@ -29,7 +29,9 @@ const CHARACTERS: Entry[] = [
     role: "shade",
     action: "Assassinate",
     cost: "Pay 3",
-    effect: "Target loses an influence. Refunded if blocked; exile them to take their coins",
+    effect: ACTIONS.assassinate.spoils
+      ? "Target loses an influence. Refunded if blocked; exile them to take their coins"
+      : "Target loses an influence. Refunded if blocked",
     blockedBy: "Warden",
   },
   { role: "envoy", action: "Exchange", effect: "Swap cards with the deck", blocks: "stealing" },

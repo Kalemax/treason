@@ -22,6 +22,13 @@ export interface RoleInfo {
   accent: string;
 }
 
+/**
+ * Variant switch. When on, an assassination that exiles its target hands the Shade that player's
+ * coins (see `spoils` on ACTIONS). Card text, the reference, the prompts and lib/variant.ts all
+ * follow it, so flipping this one line is the whole difference between the two builds.
+ */
+export const SHADE_SPOILS: boolean = false;
+
 export const ROLES: Record<Role, RoleInfo> = {
   magnate: {
     name: "Magnate",
@@ -34,7 +41,9 @@ export const ROLES: Record<Role, RoleInfo> = {
   shade: {
     name: "Shade",
     epithet: "Knife in the Dark",
-    action: "Assassinate: pay 3, target loses an influence. Refunded if blocked; take an exiled target's coins.",
+    action: SHADE_SPOILS
+      ? "Assassinate: pay 3, target loses an influence. Refunded if blocked; take an exiled target's coins."
+      : "Assassinate: pay 3, target loses an influence. Refunded if blocked.",
     color: "#22232b",
     accent: "#e0413a",
   },
@@ -105,7 +114,7 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: ["warden"],
     blockers: "target",
     refundIfBlocked: true,
-    spoils: true,
+    spoils: SHADE_SPOILS,
   },
   steal: {
     label: "Steal",
