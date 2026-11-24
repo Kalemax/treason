@@ -24,6 +24,8 @@ const SINGLES = [
   "Isolde claims Shade and pays 3 to assassinate Cassius.",
   "Cassius loses influence: Warden is revealed.",
   "Fenwick the Unready pays 7 and launches a Coup against Bram.",
+  "Bram collects a bounty of 3 (2 from Isolde, 1 from the Treasury).",
+  "Rowan collects a bounty of 3 from Cassius.",
 ];
 
 const BURST = [

@@ -4,7 +4,7 @@ import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
 import type { ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
-import { PlayerSeat, SEAT_ROLE_LABEL, SeatAvatar, seatRoles } from "./PlayerSeat";
+import { ClaimedRow, PlayerSeat, SEAT_ROLE_LABEL, SeatAvatar, seatRoles } from "./PlayerSeat";
 import { Prompt } from "./Prompt";
 import { ReferencePanel } from "./ReferenceChart";
 import type { Send } from "./shared";
@@ -131,6 +131,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                     <span className="my-you">You</span>
                     {me.id === view.hostId && <span className="badge">host</span>}
                   </div>
+                  <ClaimedRow p={me} />
                 </div>
                 <div className="my-purse">
                   <Coins n={me.coins} size="lg" />

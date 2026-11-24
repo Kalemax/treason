@@ -66,7 +66,7 @@ test("challenged true tax: challenger loses, actor swaps card, tax resolves", ()
   assert.equal(g.currentPlayerId, ps[1].id);
 });
 
-test("challenged bluffed assassination refunds 3 coins", () => {
+test("challenged bluffed assassination refunds 3 coins, which then pay the bounty", () => {
   const { g, ps } = setup(3);
   give(ps[0], "magnate", "warden");
   ps[0].coins = 3;
@@ -75,7 +75,9 @@ test("challenged bluffed assassination refunds 3 coins", () => {
   applyMove(g, ps[1].id, { type: "challenge" });
   applyMove(g, ps[0].id, { type: "reveal", cardIndex: 1 });
   assert.equal(ps[0].cards[1].revealed, true);
-  assert.equal(ps[0].coins, 3);
+  // Bounty variant: the 3 come back, then go straight to the challenger.
+  assert.equal(ps[0].coins, 0);
+  assert.equal(ps[1].coins, 2 + 3);
   assert.equal(influenceOf(ps[2]), 2);
   assert.equal(g.currentPlayerId, ps[1].id);
 });
@@ -129,7 +131,8 @@ test("steal blocked by bluffed envoy, challenged: steal goes through", () => {
   applyMove(g, ps[1].id, { type: "block", role: "envoy" });
   applyMove(g, ps[0].id, { type: "challenge" });
   applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 });
-  assert.equal(ps[0].coins, 4);
+  // Bounty variant: P1's 2 coins (and 1 from the Treasury) go to P0 first, leaving nothing to steal.
+  assert.equal(ps[0].coins, 2 + 3);
   assert.equal(ps[1].coins, 0);
 });
 

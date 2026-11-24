@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { PlayingCard, RoleAvatar } from "@/components/cards";
 import type { Act } from "@/lib/engine";
-import { ACTIONS, ROLES, type ActionType, type Role } from "@/lib/roles";
+import { ACTIONS, CHALLENGE_BOUNTY, ROLES, type ActionType, type Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
@@ -41,6 +41,40 @@ function WaitingOn({ names, label = "Waiting on" }: { names: string[]; label?: s
         </span>
       ))}
     </div>
+  );
+}
+
+/** What calling a bluff wins or costs. The long line for wide screens, a shorter one for phones. */
+function BluffStakes() {
+  return (
+    <>
+      <span className="stakes-long">
+        Call the bluff: win {CHALLENGE_BOUNTY} coins if you&apos;re right, lose a card if you&apos;re wrong.
+      </span>
+      <span className="stakes-short">
+        Call it: win {CHALLENGE_BOUNTY} coins if right, lose a card if wrong.
+      </span>
+    </>
+  );
+}
+
+/** The Challenge button, with the bounty it can win. */
+function ChallengeButton({ busy, send }: { busy: boolean; send: Send }) {
+  return (
+    <button
+      className="btn danger respond-btn challenge"
+      disabled={busy}
+      onClick={() => send({ type: "challenge" })}
+      aria-label={`Challenge: win ${CHALLENGE_BOUNTY} coins if right, lose a card if wrong`}
+    >
+      <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">
+        <path d="M4 4l12 12M16 4 4 16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+      Challenge
+      <span className="challenge-bounty" aria-hidden="true">
+        +{CHALLENGE_BOUNTY}
+      </span>
+    </button>
   );
 }
 
@@ -178,11 +212,11 @@ export function Prompt({
       const iAmActor = act.actorId === view.youId;
       const targetIsMe = !!act.targetId && act.targetId === view.youId;
 
-      let stakes: string | null = null;
+      let stakes: ReactNode = null;
       if (mine && you) {
         if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
-        else if (you.canChallenge) stakes = "Call the bluff: whoever is wrong loses a card.";
+        else if (you.canChallenge) stakes = <BluffStakes />;
         else if (you.blockOptions.length) stakes = `Only a ${you.blockOptions.map((r) => ROLES[r].name).join(" or ")} can stop it.`;
       }
 
@@ -205,14 +239,7 @@ export function Prompt({
             <>
               {stakes && <p className="claim-stakes">{stakes}</p>}
               <div className="respond-row">
-                {you.canChallenge && (
-                  <button className="btn danger respond-btn challenge" disabled={busy} onClick={() => send({ type: "challenge" })}>
-                    <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">
-                      <path d="M4 4l12 12M16 4 4 16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                    </svg>
-                    Challenge
-                  </button>
-                )}
+                {you.canChallenge && <ChallengeButton busy={busy} send={send} />}
                 {you.blockOptions.map((r) => (
                   <button key={r} className="btn role respond-btn block" style={roleStyle(r)} disabled={busy} onClick={() => send({ type: "block", role: r })}>
                     <RoleAvatar role={r} size={28} />
@@ -254,14 +281,11 @@ export function Prompt({
         >
           {mine ? (
             <>
-              <p className="claim-stakes">Call the bluff: whoever is wrong loses a card.</p>
+              <p className="claim-stakes">
+                <BluffStakes />
+              </p>
               <div className="respond-row">
-                <button className="btn danger respond-btn challenge" disabled={busy} onClick={() => send({ type: "challenge" })}>
-                  <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">
-                    <path d="M4 4l12 12M16 4 4 16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                  </svg>
-                  Challenge
-                </button>
+                <ChallengeButton busy={busy} send={send} />
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
                   Allow block
                 </button>

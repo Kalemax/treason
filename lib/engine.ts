@@ -2,6 +2,7 @@
 import {
   ACTIONS,
   ALL_ROLES,
+  CHALLENGE_BOUNTY,
   COPIES_PER_ROLE,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -617,21 +618,42 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     // Failed (or declined) to prove: the revealed card is the lost influence.
     log(g, `${me.name} cannot prove the ${roleName(phase.claimedRole)} and loses the challenge.`);
     noteCaught(g, me.id, phase.claimedRole);
+    // An action fails and any cost paid comes back first; then the bounty is paid out of that
+    // purse, before losing the card can exile the liar and send their coins to the Treasury.
+    const cost = phase.block ? 0 : ACTIONS[phase.act.type].cost;
+    if (!phase.block) {
+      me.coins += cost;
+      log(g, `${ACTIONS[phase.act.type].label} fails${cost ? ` and the ${cost} coins are returned` : ""}.`);
+    }
+    payBounty(g, challenger, me);
     revealCard(g, me, cardIndex);
+    if (checkGameOver(g)) return;
     if (phase.block) {
-      if (checkGameOver(g)) return;
       log(g, `The block fails.`);
       return resolveAction(g, phase.act);
     }
-    // Action fails; any cost paid is refunded.
-    const cost = ACTIONS[phase.act.type].cost;
-    if (cost && isAlive(me)) me.coins += cost;
-    if (checkGameOver(g)) return;
-    log(g, `${ACTIONS[phase.act.type].label} fails${cost ? ` and the ${cost} coins are returned` : ""}.`);
     return endTurn(g);
   }
 
   throw new GameError("You don't need to reveal a card now");
+}
+
+/** The challenger exposed `liar`: pay the bounty from the liar's purse, the Treasury topping it up. */
+function payBounty(g: Game, challenger: Player, liar: Player): void {
+  if (CHALLENGE_BOUNTY <= 0) return;
+  const fromLiar = Math.min(CHALLENGE_BOUNTY, Math.max(0, liar.coins));
+  const fromTreasury = CHALLENGE_BOUNTY - fromLiar;
+  liar.coins -= fromLiar;
+  challenger.coins += CHALLENGE_BOUNTY;
+  log(g, bountyText(challenger.name, liar.name, fromLiar, fromTreasury));
+}
+
+/** The log line for a bounty. Its wording is parsed by the sim and the herald; keep them in step. */
+export function bountyText(challenger: string, liar: string, fromLiar: number, fromTreasury: number): string {
+  const total = fromLiar + fromTreasury;
+  if (!fromTreasury) return `${challenger} collects a bounty of ${total} from ${liar}.`;
+  if (!fromLiar) return `${challenger} collects a bounty of ${total} from the Treasury (${liar} has no coins).`;
+  return `${challenger} collects a bounty of ${total} (${fromLiar} from ${liar}, ${fromTreasury} from the Treasury).`;
 }
 
 function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {

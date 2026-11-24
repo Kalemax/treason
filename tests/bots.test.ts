@@ -152,13 +152,28 @@ test("taking an assassination without blocking tells the table there is no Warde
   assert.ok(holdChance(g, ps[2], ps[1], "warden") < before / 2);
 });
 
-test("nothing the bots track reaches a client", () => {
+test("nothing the bots track reaches a client, except the public claims row", () => {
   const { g, ps } = table();
   applyMove(g, ps[0].id, { type: "action", action: "tax" });
   applyMove(g, ps[1].id, { type: "pass" });
   applyMove(g, ps[2].id, { type: "pass" });
-  const sent = JSON.stringify(viewFor(g, ps[1].id));
-  assert.ok(!sent.includes("dossier") && !sent.includes("persona") && !sent.includes("lean"));
+  applyMove(g, ps[1].id, { type: "action", action: "foreignAid" });
+  applyMove(g, ps[2].id, { type: "pass" });
+  applyMove(g, ps[0].id, { type: "pass" });
+  // The table memory has more than the claims in it by now (faced, a declined block's lean).
+  const d = dossierOf(g, ps[0].id);
+  assert.ok(Object.keys(d.lean).length > 0 && dossierOf(g, ps[1].id).faced > 0);
+  const view = viewFor(g, ps[1].id);
+  const sent = JSON.stringify(view);
+  for (const word of ["dossier", "persona", "lean", "stood", "faced", "caught", "proven", "nerve", "doubt"])
+    assert.ok(!sent.includes(word), `${word} leaked`);
+  // The one deliberate exception (Bounty variant): each player's unchallenged claims, a tally
+  // anyone could keep from the public log. Exactly that map, nothing more.
+  const seat = view.players.find((p) => p.id === ps[0].id)!;
+  assert.deepEqual(seat.claimed, { magnate: 1 });
+  assert.deepEqual(seat.claimed, dossierOf(g, ps[0].id).stood);
+  const allowed = ["id", "name", "coins", "cards", "alive", "isBot", "claimed"];
+  for (const p of view.players) assert.deepEqual(Object.keys(p).sort(), [...allowed].sort());
 });
 
 test("bots bluff, and they call bluffs more than they call the truth", () => {

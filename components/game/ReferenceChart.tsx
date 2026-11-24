@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
-import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
+import { CHALLENGE_BOUNTY, MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { VARIANT } from "@/lib/variant";
 
 interface Entry {
@@ -21,6 +21,14 @@ const GENERAL: Entry[] = [
   { badge: "+1", action: "Income", effect: "Take 1 coin" },
   { badge: "+2", action: "Foreign Aid", effect: "Take 2 coins", blockedBy: "Magnate" },
   { badge: "7", action: "Coup", cost: "Pay 7", effect: "Target loses an influence" },
+];
+
+const CHALLENGES: Entry[] = [
+  {
+    badge: "?",
+    action: "Challenge",
+    effect: `Doubt any claim. Right: the liar loses a card and you collect ${CHALLENGE_BOUNTY} coins, from their purse first. Wrong: you lose a card.`,
+  },
 ];
 
 const CHARACTERS: Entry[] = [
@@ -91,6 +99,12 @@ export function ReferenceChart() {
       <h3 className="ref-group">Anyone may</h3>
       <ul className="ref-list">
         {GENERAL.map((e) => (
+          <Row key={e.action} e={e} />
+        ))}
+      </ul>
+      <h3 className="ref-group">Challenges</h3>
+      <ul className="ref-list">
+        {CHALLENGES.map((e) => (
           <Row key={e.action} e={e} />
         ))}
       </ul>

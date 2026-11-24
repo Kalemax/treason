@@ -8,8 +8,15 @@ const up = (role: Role): PublicCard => ({ role, revealed: false });
 const down: PublicCard = { role: null, revealed: false };
 const lost = (role: Role): PublicCard => ({ role, revealed: true });
 
-function player(id: string, name: string, coins: number, cards: PublicCard[], isBot = false): PublicPlayer {
-  return { id, name, coins, cards, isBot, alive: cards.some((c) => !c.revealed) };
+function player(
+  id: string,
+  name: string,
+  coins: number,
+  cards: PublicCard[],
+  isBot = false,
+  claimed: Partial<Record<Role, number>> = {},
+): PublicPlayer {
+  return { id, name, coins, cards, isBot, alive: cards.some((c) => !c.revealed), claimed };
 }
 
 const ME = "me";
@@ -19,13 +26,25 @@ const CASSIUS = "p3";
 const ODETTE = "p4";
 const FENWICK = "p5";
 
+/**
+ * What each seat has claimed (Bounty variant). Between them: none, one, two and three characters,
+ * a repeat count, and two seats claiming more characters than they hold cards (Bram, Fenwick).
+ */
+const CLAIMS: Record<string, Partial<Record<Role, number>>> = {
+  [ME]: { magnate: 2, corsair: 1 },
+  [ISOLDE]: { magnate: 1 },
+  [BRAM]: { magnate: 1, envoy: 1 },
+  [CASSIUS]: {},
+  [FENWICK]: { shade: 1, corsair: 3, envoy: 1 },
+};
+
 const six = (myCoins = 5, myCards: PublicCard[] = [up("magnate"), up("corsair")]): PublicPlayer[] => [
-  player(ME, "Rowan", myCoins, myCards),
-  player(ISOLDE, "Isolde", 3, [down, down]),
-  player(BRAM, "Bram", 7, [down, lost("shade")], true),
-  player(CASSIUS, "Cassius", 2, [down, down]),
+  player(ME, "Rowan", myCoins, myCards, false, CLAIMS[ME]),
+  player(ISOLDE, "Isolde", 3, [down, down], false, CLAIMS[ISOLDE]),
+  player(BRAM, "Bram", 7, [down, lost("shade")], true, CLAIMS[BRAM]),
+  player(CASSIUS, "Cassius", 2, [down, down], false, CLAIMS[CASSIUS]),
   player(ODETTE, "Odette", 0, [lost("warden"), lost("envoy")], true),
-  player(FENWICK, "Fenwick the Unready", 9, [down, down]),
+  player(FENWICK, "Fenwick the Unready", 9, [down, down], false, CLAIMS[FENWICK]),
 ];
 
 const LOG: LogEntry[] = [
@@ -203,6 +222,46 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
           player(ISOLDE, "Isolde", 3, [lost("shade"), lost("warden")]),
           player(FENWICK, "Fenwick the Unready", 9, [up("warden"), up("envoy")]),
         ],
+      },
+    ),
+  },
+  bountyPaid: {
+    label: "A bluff was exposed: bounty paid (herald), claims on show",
+    view: view(
+      { type: "action" },
+      {
+        currentPlayerId: CASSIUS,
+        // Fenwick, caught on the Corsair, paid out and lost a card: the row now shows the most it
+        // gets, four characters on one card. Bram's purse has the bounty in it.
+        players: six().map((p) =>
+          p.id === FENWICK
+            ? { ...p, coins: 0, cards: [down, lost("corsair")], claimed: { magnate: 1, shade: 1, envoy: 2, warden: 1 } }
+            : p.id === BRAM
+              ? { ...p, coins: 10 }
+              : p,
+        ),
+        log: [
+          ...LOG,
+          { id: 8, text: "Fenwick the Unready claims Corsair to steal from Bram." },
+          { id: 9, text: "Bram challenges Fenwick the Unready's Corsair." },
+          { id: 10, text: "Fenwick the Unready cannot prove the Corsair and loses the challenge." },
+          { id: 11, text: "Bram collects a bounty of 3 (2 from Fenwick the Unready, 1 from the Treasury)." },
+        ],
+      },
+    ),
+  },
+  claimsTwoPlayer: {
+    label: "Two players: respond to a claim from a seat with one card and two characters claimed",
+    view: view(
+      { type: "respondAction", act: { type: "tax", actorId: BRAM }, awaiting: [ME], challengeAllowed: true },
+      {
+        players: [
+          player(ME, "Rowan", 4, [up("shade"), lost("warden")], false, { shade: 1 }),
+          player(BRAM, "Bram", 3, [down, lost("envoy")], true, { corsair: 2, magnate: 1 }),
+        ],
+        currentPlayerId: BRAM,
+        deckCount: 11,
+        you: { actions: [], canChallenge: true, blockOptions: [] },
       },
     ),
   },

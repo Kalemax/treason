@@ -11,7 +11,7 @@
 //    claiming more characters than you have cards.
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
-import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
+import { ACTIONS, ALL_ROLES, CHALLENGE_BOUNTY, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
 import {
   applyMove,
   availableActions,
@@ -48,10 +48,14 @@ export const TUNE = {
   /** How far temperament moves bluffing and challenging, in coins. */
   nerve: 0.9,
   doubt: 0.9,
-  /** Chance one opponent calls a fresh claim, by player count, before anything is known of them. */
-  callRate: { 2: 0.12, 3: 0.06, more: 0.04 },
+  /**
+   * Chance one opponent calls a fresh claim, by player count, before anything is known of them.
+   * These three call rates, ACTION_TRUST and BLOCK_TRUST were re-measured for the bounty (tables
+   * call more; bots bluff blocks less), so the sim's calibration lines stay near the diagonal.
+   */
+  callRate: { 2: 0.15, 3: 0.09, more: 0.05 },
   /** Chance the player being blocked calls the block; higher when the block saves a card. */
-  blockCallRate: 0.25,
+  blockCallRate: 0.24,
   killBlockCallRate: 0.34,
   /** How many observed claims the assumed call rate is worth. */
   callRatePrior: 8,
@@ -64,8 +68,8 @@ const KEEP_VALUE: Record<Role, number> = { magnate: 5, shade: 4, corsair: 3, war
  * How much more often each claim is the truth than a bluff, as log-odds, before any read of the
  * player. Cheap, popular bluffs sit low; costly ones sit high.
  */
-const ACTION_TRUST: Partial<Record<ActionType, number>> = { tax: 1.6, assassinate: 2.0, steal: 1.8, exchange: 1.8 };
-const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.4, steal: 1.1, assassinate: 1.3 };
+const ACTION_TRUST: Partial<Record<ActionType, number>> = { tax: 1.7, assassinate: 2.1, steal: 1.9, exchange: 1.9 };
+const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.8, steal: 1.5, assassinate: 1.7 };
 const DESPERATE_TRUST = 0.2;
 
 /** How far the claim behind `act` can be taken at face value (log-odds). */
@@ -316,6 +320,24 @@ function foeLoss(g: Game, foe: Player): number {
   return (last ? 13 : TUNE.card) * share(g);
 }
 
+/**
+ * What it is worth to `challenger` to catch `liar` bluffing, in coins, beyond the card: the
+ * bounty in hand, and what it takes out of the liar's purse (after `refund`, a cost that comes
+ * back to them first). A liar who is about to be exiled loses those coins anyway.
+ */
+function bountyGain(g: Game, challenger: Player, liar: Player, refund = 0): number {
+  if (CHALLENGE_BOUNTY <= 0) return 0;
+  const exiled = liveCards(liar).length <= 1;
+  const taken = exiled ? 0 : Math.min(CHALLENGE_BOUNTY, liar.coins + refund);
+  return CHALLENGE_BOUNTY + reach(challenger, CHALLENGE_BOUNTY) + taken * rivalry(g);
+}
+
+/** What being caught in a bluff costs `bot` on top of the card: its coins, and the caller's gain. */
+function bountyLoss(g: Game, bot: Player): number {
+  if (CHALLENGE_BOUNTY <= 0 || liveCards(bot).length <= 1) return 0;
+  return Math.min(CHALLENGE_BOUNTY, bot.coins) + CHALLENGE_BOUNTY * rivalry(g);
+}
+
 /** How much I want `t` in particular to lose a card: the rich and the strong first. */
 function killValue(g: Game, t: Player): number {
   let v = foeLoss(g, t);
@@ -477,8 +499,8 @@ function chooseAction(g: Game, bot: Player): Move {
           ev = w + risk * 0.6 * TUNE.card * share(g);
         } else {
           if (risk >= 1) continue;
-          // Caught: the action fails, its cost comes back, and a card is gone.
-          ev = (1 - risk) * w - risk * ownLoss(liveCards(bot).length) - reluctance(bot);
+          // Caught: the action fails, its cost comes back, a card is gone and the bounty paid.
+          ev = (1 - risk) * w - risk * (ownLoss(liveCards(bot).length) + bountyLoss(g, bot)) - reluctance(bot);
         }
       }
       options.push({ move: { type: "action", action, ...(t ? { targetId: t.id } : {}) }, ev });
@@ -503,7 +525,8 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
   if (info.claim && canChallenge(g, bot)) {
     const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act)));
     if (p >= 1) return { type: "challenge" };
-    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * TUNE.caution + doubt(bot) });
+    const win = foeLoss(g, actor) + bountyGain(g, bot, actor, info.cost);
+    options.push({ move: { type: "challenge" }, ev: p * win - (1 - p) * backfire * TUNE.caution + doubt(bot) });
   }
 
   for (const role of blockOptions(g, bot)) {
@@ -511,7 +534,8 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
     if (hasRole(bot, role)) {
       options.push({ move: { type: "block", role }, ev: risk * 0.5 * foeLoss(g, actor) });
     } else if (risk < 1) {
-      options.push({ move: { type: "block", role }, ev: -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) });
+      const caught = backfire + bountyLoss(g, bot);
+      options.push({ move: { type: "block", role }, ev: -risk * caught * TUNE.caution - 0.5 * reluctance(bot) });
     }
   }
   return pick(options, TUNE.responseTemp);
@@ -524,10 +548,11 @@ function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respon
   const p = hunch(suspicion(g, bot, blocker, ph.block.role, trustInBlock(g, act, blocker)));
   if (p >= 1) return { type: "challenge" };
 
-  let win = foeLoss(g, blocker);
+  let win = foeLoss(g, blocker) + bountyGain(g, bot, blocker);
   if (act.actorId === bot.id) {
-    // My action goes ahead after all.
-    const target = g.players.find((x) => x.id === act.targetId);
+    // My action goes ahead after all, against a purse the bounty has already been taken from.
+    let target = g.players.find((x) => x.id === act.targetId);
+    if (target?.id === blocker.id) target = { ...target, coins: Math.max(0, target.coins - CHALLENGE_BOUNTY) };
     win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (KILLS.includes(act.type) ? 0.5 : 1);
   }
   const ev = p * win - (1 - p) * ownLoss(liveCards(bot).length) * TUNE.caution + doubt(bot);

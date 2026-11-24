@@ -82,7 +82,10 @@ async function main() {
   }
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
-  console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
+  // Bounty variant: every seat carries its public claims row, and exposed bluffs pay out.
+  for (const p of v.players) if (!p.claimed || typeof p.claimed !== "object") throw new Error(`${p.name} has no claimed row`);
+  const bounties = v.log.filter((e) => /collects a bounty of/.test(e.text)).length;
+  console.log(`finished: ${winner.name} won after ${moves} moves from the human seat; ${bounties} bounties in the last ${v.log.length} log lines`);
 }
 
 main().catch((e) => {

@@ -310,6 +310,75 @@
   }
 }
 
+/* What a player has claimed since their hand last changed (Bounty variant): a row of small
+   medallions, with a count when a character was claimed more than once. */
+.claimed {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  max-width: 100%;
+  padding: 0.12rem 0.3rem;
+  border-radius: 999px;
+  background: rgba(10, 30, 24, 0.35);
+  border: 1px solid transparent;
+  cursor: help;
+}
+
+.claimed .role-avatar {
+  pointer-events: none;
+}
+
+.claimed-one {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.claimed-count {
+  position: absolute;
+  right: -0.3rem;
+  bottom: -0.2rem;
+  padding: 0 0.18rem;
+  border-radius: 999px;
+  font-size: 0.55rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #2a1b06;
+  background: var(--gold-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* More characters than cards: at least one of those claims was a lie. */
+.claimed.is-over {
+  background: color-mix(in srgb, var(--danger-deep) 55%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+
+.claimed-flag {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-left: 0.05rem;
+  border-radius: 50%;
+  font-size: 0.6rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff1ec;
+  background: var(--danger);
+}
+
+/* room for the count bubble, so it never sits on the next medallion */
+.claimed-one:has(.claimed-count) {
+  margin-right: 0.32rem;
+}
+
+.my-id .claimed {
+  margin-top: 0.3rem;
+}
+
 /* Cards on top, the purse below them, hanging half off the seat's near edge like a
    stack of coins set down in front of the player. */
 .seat-hand {
@@ -917,6 +986,15 @@ button.seat {
 
   .seat-hand {
     gap: 0.35rem;
+  }
+
+  /* Four or more claimed characters: let the medallions overlap rather than outgrow the seat. */
+  .seat .claimed:has(.claimed-one:nth-child(4)) {
+    gap: 0;
+  }
+
+  .seat .claimed:has(.claimed-one:nth-child(4)) .claimed-one + .claimed-one {
+    margin-left: -0.3rem;
   }
 
   .seat-hand .coins {

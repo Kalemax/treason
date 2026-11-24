@@ -1,7 +1,8 @@
 "use client";
 import type { CSSProperties } from "react";
-import { PlayingCard } from "@/components/cards";
+import { PlayingCard, RoleAvatar } from "@/components/cards";
 import { Coins } from "@/components/Coins";
+import { ALL_ROLES, ROLES } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
 
 /** What a player is doing in the pending action, if anything. */
@@ -54,6 +55,35 @@ export const SEAT_ROLE_LABEL: Record<SeatRole, string> = {
   losing: "Losing a card",
   winner: "Victor",
 };
+
+/**
+ * The characters a player has claimed, unchallenged, since their hand last changed: one small
+ * medallion each, with a count when repeated. Claiming more characters than they hold face-down
+ * cards means at least one of those claims was a lie, and the row says so.
+ */
+export function ClaimedRow({ p, size = 20 }: { p: PublicPlayer; size?: number }) {
+  const roles = ALL_ROLES.filter((r) => (p.claimed?.[r] ?? 0) > 0);
+  if (!roles.length || !p.alive) return null;
+  const live = p.cards.filter((c) => !c.revealed).length;
+  const over = roles.length > live;
+  const list = roles.map((r) => `${ROLES[r].name}${p.claimed[r]! > 1 ? ` x${p.claimed[r]}` : ""}`).join(", ");
+  const label = `Has claimed: ${list}${over ? `. That is more characters than ${live === 1 ? "the 1 card" : `the ${live} cards`} held` : ""}`;
+  return (
+    <span className={`claimed${over ? " is-over" : ""}`} role="img" aria-label={label} title={label}>
+      {roles.map((r) => (
+        <span key={r} className="claimed-one">
+          <RoleAvatar role={r} size={size} />
+          {p.claimed[r]! > 1 && <span className="claimed-count">x{p.claimed[r]}</span>}
+        </span>
+      ))}
+      {over && (
+        <span className="claimed-flag" aria-hidden="true">
+          !
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** An opponent at the table: sigil, name, status, coins and their two cards. */
 export function PlayerSeat({
@@ -110,6 +140,7 @@ export function PlayerSeat({
           </div>
         </div>
       </div>
+      <ClaimedRow p={p} />
       <div className="seat-hand">
         <Coins n={p.coins} size="sm" />
         <div className="seat-cards">

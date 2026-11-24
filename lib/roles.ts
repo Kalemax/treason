@@ -69,6 +69,11 @@ export const STARTING_COINS = 2;
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
 export const MUST_COUP_AT = 10;
+/**
+ * Paid to whoever exposes a bluff (the challenged player cannot prove the claim): taken from the
+ * liar's purse as far as it goes, the Treasury making up the rest.
+ */
+export const CHALLENGE_BOUNTY = 3;
 
 export interface ActionInfo {
   label: string;

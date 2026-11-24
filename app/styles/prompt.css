@@ -660,6 +660,24 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(0, 0, 0, 0.4), 0 0 16px color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
+/* The bounty a correct call wins (Bounty variant). */
+.challenge-bounty {
+  margin-left: 0.15rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #2a1b06;
+  background: linear-gradient(180deg, #f8e3a0, var(--gold) 65%, #b98a2c);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.claim-stakes .stakes-short {
+  display: none;
+}
+
 .respond-btn.block {
   gap: 0.5rem;
   font-family: var(--font-display), serif;
@@ -780,6 +798,14 @@
 
   .respond-btn.challenge {
     flex-basis: 100%;
+  }
+
+  .claim-stakes .stakes-long {
+    display: none;
+  }
+
+  .claim-stakes .stakes-short {
+    display: inline;
   }
 }
 

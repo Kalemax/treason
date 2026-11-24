@@ -15,6 +15,13 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 
 General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
 
+### This branch: Bounty
+
+| Rule | What it does |
+| --- | --- |
+| Bounty | Exposing a bluff (the challenged player cannot show the claimed character, for an action or a block) pays the challenger 3 coins (`CHALLENGE_BOUNTY` in `lib/roles.ts`): out of the liar's purse as far as it goes, the Treasury making up the rest. A failed action's cost is refunded before the bounty is taken; a liar exiled by the lost card pays before their coins go back to the Treasury. A wrong challenge is unchanged: the challenger loses a card. |
+| Claims on show | Each seat shows the characters that player has claimed (by action or block) without being challenged since their hand last changed, with a count when repeated, and flags the row when it lists more characters than they hold cards. It is the same tally the bots keep (`stood` in `lib/dossier.ts`), built only from public claims. |
+
 ## Bots
 
 The host can seat bots in the lobby. They bluff, they call bluffs on judgement, and they are

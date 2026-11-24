@@ -1,6 +1,6 @@
 // What a single player is allowed to see. Hidden cards and the Court deck never leave the server.
 import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Phase } from "./engine";
-import type { ActionType, Role } from "./roles";
+import { ALL_ROLES, type ActionType, type Role } from "./roles";
 
 export interface PublicCard {
   role: Role | null; // null = face down and not yours
@@ -14,6 +14,12 @@ export interface PublicPlayer {
   cards: PublicCard[];
   alive: boolean;
   isBot: boolean;
+  /**
+   * Characters this player has claimed (by action or block) without being challenged since their
+   * hand last changed, with how many times. Every entry comes from a public claim, so anyone
+   * watching could keep the same tally; it is the only part of the table memory sent out.
+   */
+  claimed: Partial<Record<Role, number>>;
 }
 
 export type PublicPhase =
@@ -58,6 +64,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       coins: p.coins,
       isBot: !!p.isBot,
       alive: g.phase.type === "lobby" ? true : isAlive(p),
+      claimed: g.phase.type === "lobby" ? {} : claimedBy(g, p.id),
       cards: p.cards.map((c) => ({
         // Everyone sees all cards once the game is over.
         role: c.revealed || p.id === me?.id || ended ? c.role : null,
@@ -78,4 +85,12 @@ export function viewFor(g: Game, playerId: string | null): GameView {
         }
       : null,
   };
+}
+
+/** A copy of the player's unchallenged claims (lib/dossier.ts `stood`), in character order. */
+function claimedBy(g: Game, playerId: string): Partial<Record<Role, number>> {
+  const stood = g.dossiers?.[playerId]?.stood ?? {};
+  const out: Partial<Record<Role, number>> = {};
+  for (const r of ALL_ROLES) if ((stood[r] ?? 0) > 0) out[r] = stood[r];
+  return out;
 }
