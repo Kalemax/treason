@@ -15,8 +15,8 @@ const dealt: number = SEALS_PER_PLAYER;
 const seals = dealt === 1 ? "one Coup seal" : `${dealt} Coup seals`;
 
 export const VARIANT: Variant = {
-  id: "coup-limits",
-  name: "Sealed Coups",
+  id: dealt > 0 ? "coup-limits" : "coup-cost-10",
+  name: dealt > 0 ? "Sealed Coups" : "Costly Coups",
   rules:
     dealt > 0
       ? [

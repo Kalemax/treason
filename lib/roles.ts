@@ -75,11 +75,12 @@ export const MUST_COUP_AT = 10;
 // more. The forced Coup at MUST_COUP_AT is unchanged and always affordable, so a kill is never
 // out of reach and the game cannot gridlock.
 //
-// Tuned with `npm run sim -- N seals=0|1|2`. One seal each only trims the Coup's share of card
-// losses from ~45% to ~37% at 3+ players; with none it falls to ~15-19%, Assassination's share
-// doubles, and games run under 10% longer. So no seals are dealt: every Coup costs 10. Set this
-// to 1 for the gentler version; every rules line, price and seat glyph follows it.
-export const SEALS_PER_PLAYER = 0;
+// Measured with `npm run sim -- N seals=0|1|2` (share of cards lost to a Coup at 3+ players):
+// base game ~45%, one seal each ~37%, no seals (every Coup costs 10) ~15-19%, with
+// Assassination's share doubling and games under 10% longer. One seal keeps the choice of when
+// to spend the cheap Coup; none is the blunt version. Every rules line, price and seat glyph
+// follows this number.
+export const SEALS_PER_PLAYER: number = 1;
 export const SEALED_COUP_COST = 7;
 export const UNSEALED_COUP_COST = 10;
 
