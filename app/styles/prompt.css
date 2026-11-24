@@ -1209,3 +1209,167 @@
     text-overflow: clip;
   }
 }
+
+/* =====================================================================
+   PAIRS (Twins) — claiming two of a character
+   ===================================================================== */
+
+/* Two avatars fanned, with a small "x2" tag. */
+.pair-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-right: 4px;
+}
+
+/* --av is each avatar's own size (set inline, overridden on narrow panels). */
+.pair-mark .role-avatar + .role-avatar {
+  margin-left: calc(var(--av) * -0.3);
+  margin-top: calc(var(--av) * 0.25);
+}
+
+.pair-mark .role-avatar:first-child {
+  margin-bottom: calc(var(--av) * 0.15);
+}
+
+.pair-x2 {
+  position: absolute;
+  right: -7px;
+  top: -6px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: #2a1b06;
+  background: var(--role-accent, var(--gold));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-body, system-ui), sans-serif;
+  text-transform: none;
+  text-shadow: none;
+}
+
+/* A block button already says "two Wardens". */
+.respond-btn .pair-x2 {
+  display: none;
+}
+
+/* The row of four pair tiles: small, centred, never taller than one line of tiles. */
+.pair-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.btn.action.pair {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 0.1rem;
+  min-height: 0;
+  padding: 0.4rem 0.3rem 0.35rem;
+}
+
+.btn.action.pair .action-label {
+  font-size: 0.8rem;
+  white-space: normal;
+  line-height: 1.05;
+  overflow: visible;
+}
+
+.btn.action.pair .action-sub {
+  font-size: 0.64rem;
+  margin-top: 0;
+  line-height: 1.15;
+}
+
+.btn.action.pair .held-pip {
+  right: -2px;
+  bottom: -3px;
+  width: 11px;
+  height: 11px;
+}
+
+.btn.action.pair .held-pip::after {
+  left: 2.6px;
+  top: 0.8px;
+  width: 2.6px;
+  height: 5px;
+}
+
+.btn.action.pair .action-cost {
+  top: -6px;
+  right: 4px;
+}
+
+@container prompt (max-width: 520px) {
+  .pair-grid {
+    gap: 0.3rem;
+  }
+
+  .btn.action.pair {
+    padding: 0.35rem 0.15rem 0.3rem;
+  }
+
+  .btn.action.pair .action-label {
+    font-size: 0.7rem;
+  }
+
+  .btn.action.pair .action-sub {
+    font-size: 0.58rem;
+  }
+
+  .btn.action.pair .pair-mark .role-avatar {
+    --av: 20px !important;
+    width: 20px !important;
+  }
+}
+
+.target-mark .pair-mark .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent), 0 0 14px color-mix(in srgb, var(--role-accent) 55%, transparent);
+}
+
+.target-claim {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--role-accent) 80%, white);
+}
+
+/* A pair claim staged as two cards, the second tucked behind the first. */
+.claim-art.is-pair {
+  margin-right: 14px;
+}
+
+.claim-art.is-pair .claim-twin {
+  position: absolute;
+  inset: 0;
+  transform: translate(14px, -6px) rotate(9deg);
+  z-index: -1;
+  filter: brightness(0.85);
+}
+
+.claim-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  vertical-align: middle;
+  font-family: var(--font-body, inherit);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #2a1b06;
+  background: var(--role-accent, var(--gold));
+}
+
+/* A Grand Exchange offers six cards: let the drawn group drop below the hand on narrow panels. */
+@container prompt (max-width: 520px) {
+  .xc-groups.many {
+    flex-wrap: wrap;
+    --xc-w: 60px;
+  }
+}

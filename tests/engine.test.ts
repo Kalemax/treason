@@ -159,6 +159,9 @@ test("10 coins forces a coup; coup costs 7", () => {
   assert.throws(() => applyMove(g, ps[0].id, { type: "action", action: "income" }));
   applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id });
   assert.equal(ps[0].coins, 3);
+  // Twins: a target with two cards is first asked whether to claim Bulwark (see pairs.test.ts).
+  assert.equal(g.phase.type, "respondAction");
+  applyMove(g, ps[1].id, { type: "pass" });
   assert.equal(g.phase.type, "loseInfluence");
 });
 

@@ -81,7 +81,7 @@ export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
       className={`cardface${dim ? " dim" : ""}`}
       data-role={role}
       role="img"
-      aria-label={`${r.name}, ${r.epithet}. ${rules}`}
+      aria-label={`${r.name}, ${r.epithet}. ${rules}${r.pair ? ` ${r.pair}` : ""}`}
       style={{ ["--role"]: r.color, ["--role-accent"]: r.accent } as CSSProperties}
     >
       <div className="cardface-art">

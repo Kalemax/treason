@@ -10,7 +10,15 @@ export interface Variant {
 }
 
 export const VARIANT: Variant = {
-  id: "base",
-  name: "Base game",
-  rules: [],
+  id: "twin-claims",
+  name: "Twins",
+  rules: [
+    "With two cards you may claim a pair of one character for a stronger power.",
+    "Two Magnates, Windfall: take 5 coins. Cannot be blocked.",
+    "Two Shades, Ambush: pay 3, target loses a card. Cannot be blocked.",
+    "Two Corsairs, Plunder: take up to 4 coins from a player. Blocked like Steal.",
+    "Two Envoys, Grand Exchange: draw 4 from the Court, keep 2.",
+    "Two Wardens, Bulwark: block a Coup aimed at you. The 7 coins stay spent.",
+    "A pair is proven only by showing both cards. Fail and you lose one card, as for any claim.",
+  ],
 };

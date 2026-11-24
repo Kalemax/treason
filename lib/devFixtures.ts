@@ -39,6 +39,7 @@ const LOG: LogEntry[] = [
 ];
 
 const ALL_ACTIONS = ["income", "foreignAid", "coup", "tax", "assassinate", "steal", "exchange"] as const;
+const PAIRS = ["windfall", "ambush", "plunder", "grandExchange"] as const;
 
 function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
   return {
@@ -62,7 +63,104 @@ function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
 export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> = {
   myTurn: {
     label: "My turn (5 coins)",
-    view: view({ type: "action" }, { you: { actions: ALL_ACTIONS.filter((a) => a !== "coup"), canChallenge: false, blockOptions: [] } }),
+    view: view({ type: "action" }, { you: { actions: [...ALL_ACTIONS.filter((a) => a !== "coup"), ...PAIRS], canChallenge: false, blockOptions: [] } }),
+  },
+  myTurnPair: {
+    label: "Twins: my turn holding two Magnates (2 coins)",
+    view: view(
+      { type: "action" },
+      {
+        players: six(2, [up("magnate"), up("magnate")]),
+        you: { actions: ["income", "foreignAid", "tax", "steal", "exchange", "windfall", "plunder", "grandExchange"], canChallenge: false, blockOptions: [] },
+      },
+    ),
+  },
+  targetingAmbush: {
+    label: "Twins: my turn holding two Shades (4 coins; pick Ambush to target)",
+    view: view(
+      { type: "action" },
+      { players: six(4, [up("shade"), up("shade")]), you: { actions: [...ALL_ACTIONS.filter((a) => a !== "coup"), ...PAIRS], canChallenge: false, blockOptions: [] } },
+    ),
+  },
+  respondWindfall: {
+    label: "Twins: someone claims two Magnates (challenge / allow)",
+    view: view(
+      { type: "respondAction", act: { type: "windfall", actorId: CASSIUS }, awaiting: [ME, ISOLDE, FENWICK], challengeAllowed: true },
+      { currentPlayerId: CASSIUS, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  respondAmbush: {
+    label: "Twins: I am ambushed (no block)",
+    view: view(
+      { type: "respondAction", act: { type: "ambush", actorId: ISOLDE, targetId: ME }, awaiting: [ME, CASSIUS, FENWICK], challengeAllowed: true },
+      { currentPlayerId: ISOLDE, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  respondPlunder: {
+    label: "Twins: I am plundered (challenge / block x2 / allow)",
+    view: view(
+      { type: "respondAction", act: { type: "plunder", actorId: FENWICK, targetId: ME }, awaiting: [ME, ISOLDE, CASSIUS], challengeAllowed: true },
+      { currentPlayerId: FENWICK, you: { actions: [], canChallenge: true, blockOptions: ["corsair", "envoy"] } },
+    ),
+  },
+  coupAtMe: {
+    label: "Twins: a Coup aimed at me (Bulwark offer)",
+    view: view(
+      { type: "respondAction", act: { type: "coup", actorId: FENWICK, targetId: ME }, awaiting: [ME], challengeAllowed: false },
+      { players: six(5, [up("warden"), up("warden")]), currentPlayerId: FENWICK, you: { actions: [], canChallenge: false, blockOptions: ["warden"] } },
+    ),
+  },
+  coupAtOther: {
+    label: "Twins: a Coup at someone else, waiting on their answer",
+    view: view(
+      { type: "respondAction", act: { type: "coup", actorId: BRAM, targetId: ISOLDE }, awaiting: [ISOLDE], challengeAllowed: false },
+      { currentPlayerId: BRAM },
+    ),
+  },
+  respondBulwark: {
+    label: "Twins: my Coup was met with Bulwark (challenge / allow)",
+    view: view(
+      {
+        type: "respondBlock",
+        act: { type: "coup", actorId: ME, targetId: FENWICK },
+        block: { blockerId: FENWICK, role: "warden", pair: true },
+        awaiting: [ME, ISOLDE, BRAM, CASSIUS],
+      },
+      { players: six(1), you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  bulwarkChallenged: {
+    label: "Twins: my Bulwark is challenged, I hold both",
+    view: view(
+      {
+        type: "challengeDefense",
+        act: { type: "coup", actorId: FENWICK, targetId: ME },
+        block: { blockerId: ME, role: "warden", pair: true },
+        challengerId: FENWICK,
+        defenderId: ME,
+        claimedRole: "warden",
+        pair: true,
+      },
+      { players: six(5, [up("warden"), up("warden")]), currentPlayerId: FENWICK },
+    ),
+  },
+  pairChallengedBluff: {
+    label: "Twins: my Windfall is challenged, I hold one Magnate",
+    view: view({ type: "challengeDefense", act: { type: "windfall", actorId: ME }, challengerId: ISOLDE, defenderId: ME, claimedRole: "magnate", pair: true }),
+  },
+  pairChallengedOther: {
+    label: "Twins: someone else's pair is challenged",
+    view: view(
+      { type: "challengeDefense", act: { type: "plunder", actorId: CASSIUS, targetId: ME }, challengerId: ME, defenderId: CASSIUS, claimedRole: "corsair", pair: true },
+      { currentPlayerId: CASSIUS },
+    ),
+  },
+  grandExchangeMe: {
+    label: "Twins: Grand Exchange, choose 2 of 6",
+    view: view(
+      { type: "exchange", act: { type: "grandExchange", actorId: ME }, keepCount: 2, options: ["envoy", "envoy", "magnate", "shade", "warden", "corsair"] },
+      { players: six(5, [up("envoy"), up("envoy")]), deckCount: 3 },
+    ),
   },
   myTurnPoor: {
     label: "My turn (1 coin)",
@@ -238,3 +336,5 @@ export const LOBBY_FIXTURES: Record<string, { label: string; view: GameView }> =
 };
 
 export const DEMO_FLASH = { id: 1, playerId: ISOLDE, role: "magnate" as Role };
+/** A proven pair: /dev/table?flash=2 */
+export const DEMO_PAIR_FLASH = { id: 2, playerId: ISOLDE, role: "warden" as Role, count: 2 };

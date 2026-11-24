@@ -19,6 +19,15 @@ export interface Dossier {
   caught: number;
   /** Times this player was challenged and proved the claim. */
   proven: number;
+  /**
+   * Pair claims (two of a character) that went unchallenged since the hand last changed, and
+   * characters this player was caught claiming two of (they may still hold one). Absent in
+   * older saves.
+   */
+  pairStood?: Partial<Record<Role, number>>;
+  noPair?: Partial<Record<Role, boolean>>;
+  /** Swapped cards with the Court and has made no claim since: any pair is fresh and plausible. */
+  swapped?: boolean;
 }
 
 interface HasDossiers {
@@ -51,28 +60,47 @@ export function noteChallenge(g: HasDossiers, playerId: string) {
 }
 
 /** A claim went through without anyone challenging it. */
-export function noteStood(g: HasDossiers, playerId: string, role: Role) {
+export function noteStood(g: HasDossiers, playerId: string, role: Role, pair = false) {
   const d = dossierOf(g, playerId);
   const times = d.stood[role] ?? 0;
   d.stood[role] = times + 1;
+  d.swapped = false;
   // The first unchallenged claim says the most; repeating it adds a little each time.
   nudge(d, role, times === 0 ? 0.8 : 0.3);
+  if (pair) {
+    // Two of them: at least as telling as claiming one, and a bolder story to keep up.
+    nudge(d, role, 0.4);
+    d.pairStood ??= {};
+    d.pairStood[role] = (d.pairStood[role] ?? 0) + 1;
+    if (d.noPair) delete d.noPair[role];
+  }
 }
 
-/** Challenged and proved it: the card went back to the Court, so the slate is clean. */
+/** Challenged and proved it: the card (or both) went back to the Court, so the slate is clean. */
 export function noteProven(g: HasDossiers, playerId: string, role: Role) {
   const d = dossierOf(g, playerId);
   d.proven += 1;
+  d.swapped = false;
   delete d.lean[role];
   delete d.stood[role];
+  if (d.pairStood) delete d.pairStood[role];
   // The replacement card could be anything, including a character they were known to lack.
   for (const r of Object.keys(d.lean) as Role[]) if ((d.lean[r] ?? 0) < 0) d.lean[r] = (d.lean[r] ?? 0) * 0.6;
 }
 
-/** Challenged and could not prove it. */
-export function noteCaught(g: HasDossiers, playerId: string, role: Role) {
+/**
+ * Challenged and could not prove it. Failing to show two of a character says only that they do
+ * not hold two: the single read is left alone, and any pair story is gone.
+ */
+export function noteCaught(g: HasDossiers, playerId: string, role: Role, pair = false) {
   const d = dossierOf(g, playerId);
   d.caught += 1;
+  d.swapped = false;
+  if (pair) {
+    if (d.pairStood) delete d.pairStood[role];
+    (d.noPair ??= {})[role] = true;
+    return;
+  }
   d.lean[role] = LEAN_MIN;
   delete d.stood[role];
 }
@@ -95,6 +123,9 @@ export function noteHandChanged(g: HasDossiers, playerId: string) {
   const d = dossierOf(g, playerId);
   for (const r of Object.keys(d.lean) as Role[]) d.lean[r] = (d.lean[r] ?? 0) * 0.35;
   d.stood = {};
+  d.pairStood = {};
+  d.noPair = {};
+  d.swapped = true;
 }
 
 /** Lost a card face up. If they had been claiming it, that claim is now accounted for. */
@@ -102,4 +133,6 @@ export function noteLost(g: HasDossiers, playerId: string, role: Role) {
   const d = dossierOf(g, playerId);
   if ((d.lean[role] ?? 0) > 0) delete d.lean[role];
   delete d.stood[role];
+  // With one card left no pair is possible.
+  d.pairStood = {};
 }

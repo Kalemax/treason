@@ -284,6 +284,39 @@
   animation: flip-arrive 0.6s var(--ease-spring) both;
 }
 
+/* A proven pair (Twins): both cards turn, side by side and a little fanned. */
+.flip-pair {
+  display: flex;
+  justify-content: center;
+  gap: min(18px, 3vw);
+}
+
+.flip-pair .flip-card {
+  width: min(190px, 40vw, 30vh);
+  margin: 0;
+}
+
+.flip-pair .flip-card:first-child {
+  rotate: -5deg;
+}
+
+.flip-pair .flip-card:last-child {
+  rotate: 5deg;
+}
+
+/* The second card turns a beat after the first. */
+.flip-pair .flip-card:last-child .flip-inner {
+  animation-delay: 0.65s;
+}
+
+.flip-pair .flip-card:last-child .flip-glow {
+  animation-delay: 1s;
+}
+
+.flip-pair .flip-card:last-child .flip-sheen {
+  animation-delay: 1.45s;
+}
+
 .flip-glow {
   position: absolute;
   inset: -18%;

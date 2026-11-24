@@ -4,8 +4,20 @@ import { PlayingCard } from "@/components/cards";
 import type { Role } from "@/lib/roles";
 import { roleStyle, type Send } from "./shared";
 
-/** Envoy exchange: choose which of the offered cards to keep. */
-export function ExchangePicker({ options, keepCount, send, busy }: { options: Role[]; keepCount: number; send: Send; busy: boolean }) {
+/** Envoy exchange (or Grand Exchange): choose which of the offered cards to keep. */
+export function ExchangePicker({
+  title = "Exchange",
+  options,
+  keepCount,
+  send,
+  busy,
+}: {
+  title?: string;
+  options: Role[];
+  keepCount: number;
+  send: Send;
+  busy: boolean;
+}) {
   const [sel, setSel] = useState<number[]>([]);
   const toggle = (i: number) => setSel((s) => (s.includes(i) ? s.filter((x) => x !== i) : s.length < keepCount ? [...s, i] : s));
   const done = sel.length === keepCount;
@@ -25,11 +37,11 @@ export function ExchangePicker({ options, keepCount, send, busy }: { options: Ro
   const drawn = options.slice(keepCount);
   return (
     <div key="exchange" className="prompt prompt-exchange" style={roleStyle("envoy")}>
-      <p className="prompt-eyebrow">Exchange</p>
+      <p className="prompt-eyebrow">{title}</p>
       <h3 className="prompt-title">
         Keep {keepCount} card{keepCount === 1 ? "" : "s"}
       </h3>
-      <div className="xc-groups">
+      <div className={`xc-groups${options.length > 4 ? " many" : ""}`}>
         <div className="xc-group">
           <span className="xc-label">Your hand</span>
           <div className="xc-cards">{hand.map((r, i) => slot(r, i))}</div>

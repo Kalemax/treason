@@ -3,7 +3,7 @@
 // The current bots (lib/bots.ts) should beat it comfortably.
 import { ACTIONS, MUST_COUP_AT, type ActionType, type Role } from "../lib/roles";
 import { availableActions, blockOptions, canChallenge, isAlive, type Game, type Move, type Player } from "../lib/engine";
-import { lieProbability } from "../lib/bots";
+import { backs, lieProbability } from "../lib/bots";
 
 const CHALLENGE_THRESHOLD = 0.8;
 const BLUFF_TAX_CHANCE = 0.2;
@@ -47,9 +47,15 @@ export function legacyMove(g: Game, bot: Player): Move {
     case "respondAction": {
       const actor = g.players.find((p) => p.id === ph.act.actorId)!;
       const claim = ACTIONS[ph.act.type].claim;
+      // A claim of two is judged by the same threshold on holding none.
       if (claim && canChallenge(g, bot) && lieProbability(g, bot, actor, claim) > CHALLENGE_THRESHOLD)
         return { type: "challenge" };
       const blocks = blockOptions(g, bot);
+      // It knows nothing of pair claims beyond using a real Bulwark.
+      if (ACTIONS[ph.act.type].pairBlock) {
+        const real = blocks.find((r) => backs(bot, r, true));
+        return real ? { type: "block", role: real } : { type: "pass" };
+      }
       if (blocks.length) {
         const real = blocks.find((r) => hasRole(bot, r));
         if (real) return { type: "block", role: real };
@@ -59,11 +65,11 @@ export function legacyMove(g: Game, bot: Player): Move {
     }
     case "respondBlock": {
       const blocker = g.players.find((p) => p.id === ph.block.blockerId)!;
-      if (lieProbability(g, bot, blocker, ph.block.role) > CHALLENGE_THRESHOLD) return { type: "challenge" };
+      if (!ph.block.pair && lieProbability(g, bot, blocker, ph.block.role) > CHALLENGE_THRESHOLD) return { type: "challenge" };
       return { type: "pass" };
     }
     case "challengeDefense": {
-      const proof = bot.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole);
+      const proof = backs(bot, ph.claimedRole, ph.pair) ? bot.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole) : -1;
       return { type: "reveal", cardIndex: proof >= 0 ? proof : leastValuableCard(bot) };
     }
     case "loseInfluence":

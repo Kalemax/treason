@@ -10,7 +10,12 @@ export type ActionType =
   | "tax"
   | "assassinate"
   | "steal"
-  | "exchange";
+  | "exchange"
+  // Pair powers: the actor claims to hold two of the same character.
+  | "windfall"
+  | "ambush"
+  | "plunder"
+  | "grandExchange";
 
 export interface RoleInfo {
   name: string;
@@ -18,6 +23,8 @@ export interface RoleInfo {
   epithet: string;
   action?: string;
   block?: string;
+  /** What claiming two of this character allows (a pair action, or for the Warden a block). */
+  pair?: string;
   color: string;
   accent: string;
 }
@@ -28,6 +35,7 @@ export const ROLES: Record<Role, RoleInfo> = {
     epithet: "Master of the Treasury",
     action: "Tax: take 3 coins from the Treasury.",
     block: "Blocks Foreign Aid.",
+    pair: "Two Magnates, Windfall: take 5 coins.",
     color: "#5b2a86",
     accent: "#e8b84a",
   },
@@ -35,6 +43,7 @@ export const ROLES: Record<Role, RoleInfo> = {
     name: "Shade",
     epithet: "Knife in the Dark",
     action: "Assassinate: pay 3 coins, target loses an influence.",
+    pair: "Two Shades, Ambush: as Assassinate, but it cannot be blocked.",
     color: "#22232b",
     accent: "#e0413a",
   },
@@ -43,6 +52,7 @@ export const ROLES: Record<Role, RoleInfo> = {
     epithet: "Scourge of the Coast",
     action: "Steal: take 2 coins from another player.",
     block: "Blocks stealing.",
+    pair: "Two Corsairs, Plunder: take up to 4 coins from a player.",
     color: "#173f6b",
     accent: "#5fd0e6",
   },
@@ -51,6 +61,7 @@ export const ROLES: Record<Role, RoleInfo> = {
     epithet: "Voice of the Crown",
     action: "Exchange: draw 2 from the Court, return 2.",
     block: "Blocks stealing.",
+    pair: "Two Envoys, Grand Exchange: draw 4 from the Court, return 4.",
     color: "#2f5a2a",
     accent: "#b8e05a",
   },
@@ -58,6 +69,7 @@ export const ROLES: Record<Role, RoleInfo> = {
     name: "Warden",
     epithet: "Shield of the Court",
     block: "Blocks assassination.",
+    pair: "Two Wardens, Bulwark: block a Coup aimed at you.",
     color: "#7a1730",
     accent: "#e9e3d6",
   },
@@ -76,10 +88,17 @@ export interface ActionInfo {
   needsTarget: boolean;
   /** Character the actor must claim, if any. Claimed actions can be challenged. */
   claim?: Role;
+  /** The actor claims to hold two of `claim`, not one. Needs two face-down cards. */
+  pair?: boolean;
   /** Characters that can block this action. */
   blockedBy: Role[];
   /** Who may block: anyone, or only the target. */
   blockers: "anyone" | "target" | "none";
+  /**
+   * Set when blocking needs a pair of the blocking character (and so two face-down cards); it
+   * names the block. Such a block can be challenged like any other.
+   */
+  pairBlock?: string;
 }
 
 export const ACTIONS: Record<ActionType, ActionInfo> = {
@@ -91,7 +110,9 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: ["magnate"],
     blockers: "anyone",
   },
-  coup: { label: "Coup", cost: 7, needsTarget: true, blockedBy: [], blockers: "none" },
+  // Only a target with two face-down cards is asked: they may claim two Wardens (Bulwark).
+  // Nobody can challenge the Coup itself, and its 7 coins stay spent if the block stands.
+  coup: { label: "Coup", cost: 7, needsTarget: true, blockedBy: ["warden"], blockers: "target", pairBlock: "Bulwark" },
   tax: { label: "Tax", cost: 0, needsTarget: false, claim: "magnate", blockedBy: [], blockers: "none" },
   assassinate: {
     label: "Assassinate",
@@ -117,7 +138,56 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: [],
     blockers: "none",
   },
+  windfall: {
+    label: "Windfall",
+    cost: 0,
+    needsTarget: false,
+    claim: "magnate",
+    pair: true,
+    blockedBy: [],
+    blockers: "none",
+  },
+  ambush: {
+    label: "Ambush",
+    cost: 3,
+    needsTarget: true,
+    claim: "shade",
+    pair: true,
+    blockedBy: [],
+    blockers: "none",
+  },
+  plunder: {
+    label: "Plunder",
+    cost: 0,
+    needsTarget: true,
+    claim: "corsair",
+    pair: true,
+    blockedBy: ["corsair", "envoy"],
+    blockers: "target",
+  },
+  grandExchange: {
+    label: "Grand Exchange",
+    cost: 0,
+    needsTarget: false,
+    claim: "envoy",
+    pair: true,
+    blockedBy: [],
+    blockers: "none",
+  },
 };
+
+/** Coins taken from the Treasury, coins taken from a player, cards drawn from the Court. */
+export const TAKE_AMOUNT: Partial<Record<ActionType, number>> = { tax: 3, windfall: 5 };
+export const STEAL_AMOUNT: Partial<Record<ActionType, number>> = { steal: 2, plunder: 4 };
+export const EXCHANGE_DRAW: Partial<Record<ActionType, number>> = { exchange: 2, grandExchange: 4 };
+
+/** The four pair actions, in the order they are offered. */
+export const PAIR_ACTIONS: ActionType[] = ["windfall", "ambush", "plunder", "grandExchange"];
+
+/** A claim as it is spoken: "Magnate", or "two Magnates" for a pair. */
+export function claimName(role: Role, pair = false): string {
+  return pair ? `two ${ROLES[role].name}s` : ROLES[role].name;
+}
 
 export const ACTION_ORDER: ActionType[] = [
   "income",
@@ -127,4 +197,5 @@ export const ACTION_ORDER: ActionType[] = [
   "assassinate",
   "steal",
   "exchange",
+  ...PAIR_ACTIONS,
 ];

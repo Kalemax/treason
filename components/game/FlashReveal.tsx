@@ -2,7 +2,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { CardBack, CardFace } from "@/components/cards";
 import type { Flash } from "@/lib/engine";
-import { ROLES } from "@/lib/roles";
+import { ROLES, claimName } from "@/lib/roles";
 import { play } from "@/lib/sfx";
 import type { GameView } from "@/lib/view";
 
@@ -30,7 +30,10 @@ export function FlashReveal({ flash, view, onClose }: { flash: Flash; view: Game
   const name = view.players.find((p) => p.id === flash.playerId)?.name ?? "?";
   const mine = flash.playerId === view.youId;
   const role = ROLES[flash.role];
-  const challenger = challengerOf(view, name, role.name);
+  // A proven pair shows both cards.
+  const pair = (flash.count ?? 1) > 1;
+  const claimed = claimName(flash.role, pair);
+  const challenger = challengerOf(view, name, claimed);
   const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -55,31 +58,37 @@ export function FlashReveal({ flash, view, onClose }: { flash: Flash; view: Game
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={`${mine ? "You reveal" : `${name} reveals`} ${role.name}`}
+      aria-label={`${mine ? "You reveal" : `${name} reveals`} ${claimed}`}
       style={{ ["--role"]: role.color, ["--role-accent"]: role.accent } as CSSProperties}
     >
       <div className="flash-rays" aria-hidden="true" />
       <div className="flash-burst" aria-hidden="true" />
       <div className="flash-body">
         <p className="flash-eyebrow">The claim holds</p>
-        <div className="flip-card">
-          <div className="flip-glow" aria-hidden="true" />
-          <div className="flip-inner">
-            <div className="flip-face flip-back">
-              <CardBack />
+        <div className={pair ? "flip-pair" : undefined}>
+          {Array.from({ length: pair ? 2 : 1 }, (_, i) => (
+            <div key={i} className="flip-card">
+              <div className="flip-glow" aria-hidden="true" />
+              <div className="flip-inner">
+                <div className="flip-face flip-back">
+                  <CardBack />
+                </div>
+                <div className="flip-face flip-front">
+                  <CardFace role={flash.role} />
+                </div>
+              </div>
+              <div className="flip-sheen" aria-hidden="true" />
             </div>
-            <div className="flip-face flip-front">
-              <CardFace role={flash.role} />
-            </div>
-          </div>
-          <div className="flip-sheen" aria-hidden="true" />
+          ))}
         </div>
         <h3>
-          {mine ? "You reveal" : `${name} reveals`} <span className="flash-role">{role.name}</span>!
+          {mine ? "You reveal" : `${name} reveals`} <span className="flash-role">{claimed}</span>!
         </h3>
         <p className="flash-consequence">{consequence}</p>
         <p className="flash-aside">
-          The {role.name} returns to the Court and {mine ? "you draw" : `${name} draws`} a new card.
+          {pair
+            ? `Both ${role.name}s return to the Court and ${mine ? "you draw" : `${name} draws`} two new cards.`
+            : `The ${role.name} returns to the Court and ${mine ? "you draw" : `${name} draws`} a new card.`}
         </p>
         <button ref={btnRef} type="button" className="btn ghost tiny flash-continue" onClick={onClose}>
           Continue

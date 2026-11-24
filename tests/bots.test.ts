@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { challengeRisk, chooseMove, holdChance, lieProbability, pendingBots, runBots, suspicion } from "../lib/bots";
+import { backs, challengeRisk, chooseMove, holdChance, lieProbability, pairProbability, pendingBots, runBots, suspicion, trustIn } from "../lib/bots";
 import { dossierOf } from "../lib/dossier";
 import { addBot, applyMove, createGame, isAlive, type Game, type Player } from "../lib/engine";
 import { ACTIONS, type Role } from "../lib/roles";
@@ -77,7 +77,6 @@ function give(p: Player, a: Role, b: Role) {
   ];
 }
 
-const has = (p: Player, r: Role) => p.cards.some((c) => !c.revealed && c.role === r);
 
 /** A 3-player game where P0 (to move) and the others are all bots with a neutral temperament. */
 function table(): { g: Game; ps: Player[] } {
@@ -173,8 +172,9 @@ test("bots bluff, and they call bluffs more than they call the truth", () => {
       const bot = pendingBots(g)[0];
       const move = chooseMove(g, bot);
       if (move.type === "action") {
-        const claim = ACTIONS[move.action].claim;
-        open = claim ? (has(bot, claim) ? "truth" : "bluff") : null;
+        const { claim, pair } = ACTIONS[move.action];
+        // A pair claim is true only with two copies in hand.
+        open = claim ? (backs(bot, claim, pair) ? "truth" : "bluff") : null;
         if (open) (claims++, called[open][1]++);
         if (open === "bluff") bluffs++;
       } else if (move.type === "block") {
@@ -193,4 +193,107 @@ test("bots bluff, and they call bluffs more than they call the truth", () => {
   assert.ok(onBluff > onTruth, `called ${onBluff.toFixed(2)} of bluffs, ${onTruth.toFixed(2)} of honest claims`);
   assert.ok(onBluff < 0.7, "a bluff has a real chance of working");
   assert.ok(onTruth > 0.01 && onTruth < 0.3, "the truth gets called now and then, not often");
+});
+
+// ---------------------------------------------------------------- pairs
+
+test("the chance of holding a pair is plain card counting, and far below holding one", () => {
+  const g = botGame(1);
+  const [a, b] = g.players;
+  a.cards = [
+    { role: "envoy", revealed: false },
+    { role: "warden", revealed: false },
+  ];
+  b.cards = [
+    { role: "shade", revealed: false },
+    { role: "corsair", revealed: false },
+  ];
+  // 13 unknown cards, 3 magnates, claimant holds 2: P(both) = 3/13 * 2/12.
+  assert.ok(Math.abs(pairProbability(g, a, b, "magnate") - (3 / 13) * (2 / 12)) < 1e-9);
+  assert.ok(pairProbability(g, a, b, "magnate") < (1 - lieProbability(g, a, b, "magnate")) / 5);
+  // Holding one myself leaves two unseen; holding two leaves none.
+  a.cards[0].role = "magnate";
+  assert.ok(Math.abs(pairProbability(g, a, b, "magnate") - (2 / 13) * (1 / 12)) < 1e-9);
+  a.cards[1].role = "magnate";
+  assert.equal(pairProbability(g, a, b, "magnate"), 0);
+  assert.equal(suspicion(g, a, b, "magnate", 3, true), 1);
+  // On one card, no pair.
+  a.cards[1].role = "warden";
+  b.cards[0].revealed = true;
+  assert.equal(pairProbability(g, a, b, "magnate"), 0);
+});
+
+test("a pair claim is doubted far more than a single claim, less after an exchange", () => {
+  const { g, ps } = table();
+  give(ps[1], "envoy", "warden");
+  give(ps[0], "shade", "corsair");
+  const single = suspicion(g, ps[1], ps[0], "magnate", trustIn(g, { type: "tax", actorId: ps[0].id }));
+  const pairAct = { type: "windfall" as const, actorId: ps[0].id };
+  const pair = suspicion(g, ps[1], ps[0], "magnate", trustIn(g, pairAct), true);
+  assert.ok(pair > single + 0.1, `pair ${pair.toFixed(2)} vs single ${single.toFixed(2)}`);
+  dossierOf(g, ps[0].id).swapped = true;
+  assert.ok(suspicion(g, ps[1], ps[0], "magnate", trustIn(g, pairAct), true) < pair);
+});
+
+test("facing a Coup with two real Wardens, a bot always claims Bulwark", () => {
+  for (let i = 0; i < 100; i++) {
+    const { g, ps } = table();
+    give(ps[1], "warden", "warden");
+    ps[0].coins = 7;
+    applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id });
+    assert.deepEqual(chooseMove(g, ps[1]), { type: "block", role: "warden" });
+  }
+});
+
+test("bluffing Bulwark is very rare", () => {
+  let bluffs = 0;
+  for (let i = 0; i < 300; i++) {
+    const { g, ps } = table();
+    give(ps[1], "warden", "magnate");
+    ps[0].coins = 7;
+    applyMove(g, ps[0].id, { type: "action", action: "coup", targetId: ps[1].id });
+    if (chooseMove(g, ps[1]).type === "block") bluffs++;
+  }
+  assert.ok(bluffs < 15, `${bluffs} of 300`);
+});
+
+test("on their last card, the target of an Ambush nearly always calls it", () => {
+  let calls = 0;
+  for (let i = 0; i < 200; i++) {
+    const { g, ps } = table();
+    give(ps[0], "shade", "shade");
+    give(ps[1], "magnate", "envoy");
+    ps[1].cards[0].revealed = true;
+    ps[0].coins = 3;
+    applyMove(g, ps[0].id, { type: "action", action: "ambush", targetId: ps[1].id });
+    if (chooseMove(g, ps[1]).type === "challenge") calls++;
+  }
+  assert.ok(calls > 180, `${calls} of 200`);
+});
+
+test("a bot holding a real pair of Magnates usually takes the Windfall", () => {
+  let windfalls = 0;
+  for (let i = 0; i < 200; i++) {
+    const { g, ps } = table();
+    give(ps[0], "magnate", "magnate");
+    const move = chooseMove(g, ps[0]);
+    if (move.type === "action" && move.action === "windfall") windfalls++;
+  }
+  assert.ok(windfalls > 120, `${windfalls} of 200`);
+});
+
+test("after an exchange a bot keeps a strong pair over two weak singles", () => {
+  let kept = 0;
+  for (let i = 0; i < 100; i++) {
+    const { g, ps } = table();
+    give(ps[0], "envoy", "corsair");
+    g.deck = ["magnate", "magnate", "warden"];
+    applyMove(g, ps[0].id, { type: "action", action: "exchange" });
+    applyMove(g, ps[1].id, { type: "pass" });
+    applyMove(g, ps[2].id, { type: "pass" });
+    const move = chooseMove(g, ps[0]);
+    applyMove(g, ps[0].id, move);
+    if (backs(ps[0], "magnate", true)) kept++;
+  }
+  assert.ok(kept > 80, `${kept} of 100`);
 });

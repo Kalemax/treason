@@ -11,7 +11,7 @@
 //    claiming more characters than you have cards.
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
-import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
+import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, STEAL_AMOUNT, TAKE_AMOUNT, type ActionType, type Role } from "./roles";
 import {
   applyMove,
   availableActions,
@@ -61,27 +61,65 @@ export const TUNE = {
 const KEEP_VALUE: Record<Role, number> = { magnate: 5, shade: 4, corsair: 3, warden: 3, envoy: 2 };
 
 /**
+ * What holding two of a character adds over holding one of it and one of something else, when
+ * choosing cards to keep. A pair narrows what can be claimed honestly and dies with either
+ * card, so only the strong pair powers are worth chasing.
+ */
+const PAIR_KEEP: Record<Role, number> = { magnate: 2.6, shade: 2.2, warden: 1.6, corsair: 1.2, envoy: 0.3 };
+
+/**
+ * Pair claims (two of a character). A true pair is rare, so the table calls these far more
+ * often than single claims: PAIR_CALL is the chance one opponent calls a fresh pair claim, by
+ * player count, before anything is known of them, and PAIR_BLOCK_CALL the chance the attacker
+ * calls a Bulwark. PAIR_RELUCTANCE is the extra standing dislike, in coins, of bluffing one: a
+ * caught pair bluff is a card gone for a rare boast.
+ */
+const PAIR_CALL = { 2: 0.55, 3: 0.35, more: 0.28 };
+const PAIR_BLOCK_CALL = 0.55;
+const PAIR_RELUCTANCE = 1.2;
+
+/**
  * How much more often each claim is the truth than a bluff, as log-odds, before any read of the
  * player. Cheap, popular bluffs sit low; costly ones sit high.
  */
-const ACTION_TRUST: Partial<Record<ActionType, number>> = { tax: 1.6, assassinate: 2.0, steal: 1.8, exchange: 1.8 };
-const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.4, steal: 1.1, assassinate: 1.3 };
+const ACTION_TRUST: Partial<Record<ActionType, number>> = {
+  tax: 1.6,
+  assassinate: 2.0,
+  steal: 1.8,
+  exchange: 1.8,
+  // Pair claims: on top of the far lower odds of holding two (see pairProbability).
+  windfall: 3.6,
+  ambush: 4.3,
+  plunder: 4.5,
+  grandExchange: 5.0,
+};
+const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.4, steal: 1.1, plunder: 1.1, assassinate: 1.3, coup: 3.6 };
+/** How much more a pair claim is believed for each player at the table beyond three. */
+const PAIR_CROWD = 0.35;
 const DESPERATE_TRUST = 0.2;
 
 /** How far the claim behind `act` can be taken at face value (log-odds). */
-export function trustIn(_g: Game, act: Act): number {
-  return ACTION_TRUST[act.type] ?? 1;
+export function trustIn(g: Game, act: Act): number {
+  return (ACTION_TRUST[act.type] ?? 1) + (ACTIONS[act.type].pair ? pairCrowd(g) : 0);
 }
 
 /** How far a block of `act` by `blocker` can be taken at face value (log-odds). */
-export function trustInBlock(_g: Game, act: Act, blocker: Player): number {
+export function trustInBlock(g: Game, act: Act, blocker: Player): number {
   // A block that is the blocker's only way to stay in the game proves very little.
   if (KILLS.includes(act.type) && liveCards(blocker).length === 1) return DESPERATE_TRUST;
-  return BLOCK_TRUST[act.type] ?? 1;
+  return (BLOCK_TRUST[act.type] ?? 1) + (ACTIONS[act.type].pairBlock ? pairCrowd(g) : 0);
+}
+
+/**
+ * A pair bluff has to get past every opponent, so the more of them there are the rarer it is
+ * and the likelier a pair claim is true. ACTION_TRUST for pair claims is set for three players.
+ */
+function pairCrowd(g: Game): number {
+  return PAIR_CROWD * (aliveCount(g) - 3);
 }
 
 /** Actions that cost the target a card. */
-const KILLS: ActionType[] = ["assassinate", "coup"];
+const KILLS: ActionType[] = ["assassinate", "ambush", "coup"];
 
 // ---------------------------------------------------------------- who needs to act
 
@@ -159,6 +197,12 @@ function hasRole(p: Player, r: Role) {
   return liveCards(p).some((c) => c.role === r);
 }
 
+/** Does `p` really hold what is claimed: one of `r`, or two of it for a pair? */
+export function backs(p: Player, r: Role, pair = false): boolean {
+  const n = liveCards(p).filter((c) => c.role === r).length;
+  return pair ? n >= 2 : n >= 1;
+}
+
 function opponents(g: Game, me: Player): Player[] {
   return g.players.filter((p) => p.id !== me.id && isAlive(p));
 }
@@ -211,6 +255,54 @@ export function lieProbability(g: Game, bot: Player, claimant: Player, role: Rol
   return Math.max(0, pNone);
 }
 
+/**
+ * Chance that `claimant` holds two (or more) of `role`, by card counting alone, in the same
+ * style as lieProbability: their hidden cards are a random draw from what `bot` cannot see.
+ * With nothing known this is about 3%, against about 42% for holding one.
+ */
+export function pairProbability(g: Game, bot: Player, claimant: Player, role: Role): number {
+  const known: Role[] = [...liveCards(bot).map((c) => c.role)];
+  for (const p of g.players) for (const c of p.cards) if (c.revealed) known.push(c.role);
+  const total = ALL_ROLES.length * COPIES_PER_ROLE - known.length;
+  const ofRole = COPIES_PER_ROLE - known.filter((r) => r === role).length;
+  const k = liveCards(claimant).length;
+  if (k < 2 || ofRole < 2 || total < k) return 0;
+  // Hypergeometric: 1 - P(none) - P(exactly one).
+  const choose = (n: number, r: number) => {
+    if (r < 0 || r > n) return 0;
+    let v = 1;
+    for (let i = 0; i < r; i++) v = (v * (n - i)) / (i + 1);
+    return v;
+  };
+  const all = choose(total, k);
+  const none = choose(total - ofRole, k);
+  const one = ofRole * choose(total - ofRole, k - 1);
+  return Math.max(0, 1 - (none + one) / all);
+}
+
+/** Chance that `subject` holds two of `role` as `viewer` sees it. */
+function pairHoldChance(g: Game, viewer: Player, subject: Player, role: Role): number {
+  const prior = pairProbability(g, viewer, subject, role);
+  if (prior <= 0) return 0;
+  return sigmoid(logit(Math.min(prior, 0.999)) + pairRead(g, subject, role));
+}
+
+/**
+ * What the table has seen that bears on a pair claim (log-odds): a player who keeps claiming
+ * that character, has claimed the pair before, or has just picked cards from the Court is more
+ * credible; one already caught without the pair is not.
+ */
+function pairRead(g: Game, p: Player, role: Role): number {
+  const d = dossierOf(g, p.id);
+  const lean = d.lean[role] ?? 0;
+  let x = lean > 0 ? lean * 0.6 : lean * 0.5;
+  // A pair claim nobody dared call is the strongest public evidence there is.
+  x += 1.1 * Math.min(2, d.pairStood?.[role] ?? 0);
+  if (d.swapped) x += 0.7;
+  if (d.noPair?.[role]) x -= 1.5;
+  return x;
+}
+
 /** Chance that `subject` holds `role` as `viewer` sees it: card counting shifted by table reads. */
 export function holdChance(g: Game, viewer: Player, subject: Player, role: Role): number {
   const prior = 1 - lieProbability(g, viewer, subject, role);
@@ -230,7 +322,8 @@ function storyRoles(g: Game, p: Player): Role[] {
  * much the claim itself counts as evidence (see ACTION_TRUST). Returns exactly 1 only when
  * every copy is accounted for.
  */
-export function suspicion(g: Game, viewer: Player, claimant: Player, role: Role, trust: number): number {
+export function suspicion(g: Game, viewer: Player, claimant: Player, role: Role, trust: number, pair = false): number {
+  if (pair) return pairSuspicion(g, viewer, claimant, role, trust);
   const prior = 1 - lieProbability(g, viewer, claimant, role);
   if (prior <= 0) return 1;
   const d = dossierOf(g, claimant.id);
@@ -247,6 +340,16 @@ export function suspicion(g: Game, viewer: Player, claimant: Player, role: Role,
   return clamp(1 - sigmoid(x), 0.001, 0.998);
 }
 
+/** Chance that a claim to hold two of `role` is a bluff, as `viewer` judges it. */
+function pairSuspicion(g: Game, viewer: Player, claimant: Player, role: Role, trust: number): number {
+  const prior = pairProbability(g, viewer, claimant, role);
+  if (prior <= 0) return 1;
+  const d = dossierOf(g, claimant.id);
+  let x = logit(Math.min(prior, 0.999)) + trust + pairRead(g, claimant, role);
+  x += clamp(0.45 * d.proven - 0.35 * d.caught, -1.05, 1.35);
+  return clamp(1 - sigmoid(x), 0.001, 0.998);
+}
+
 function faceUp(g: Game, role: Role): number {
   let n = 0;
   for (const p of g.players) for (const c of p.cards) if (c.revealed && c.role === role) n++;
@@ -256,10 +359,12 @@ function faceUp(g: Game, role: Role): number {
 /**
  * Chance that somebody challenges if `me` claims `role` now, judged from what the table can see
  * and how each opponent has behaved. For a block, `blocking` is the action being blocked: the
- * player behind it has far more reason to call than anyone else.
+ * player behind it has far more reason to call than anyone else. `pair` is a claim of two;
+ * `doomed` is the victim of an unblockable kill on their last card, who has nothing to lose by
+ * calling and nearly always will.
  */
-export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): number {
-  if (faceUp(g, role) >= COPIES_PER_ROLE) return 1;
+export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act, pair = false, doomed?: Player): number {
+  if (faceUp(g, role) >= COPIES_PER_ROLE - (pair ? 1 : 0)) return 1;
   const foes = opponents(g, me);
   const n = foes.length + 1;
   const base = n === 2 ? TUNE.callRate[2] : n === 3 ? TUNE.callRate[3] : TUNE.callRate.more;
@@ -277,14 +382,28 @@ export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): 
   const kill = !!blocking && KILLS.includes(blocking.type);
   // A block that is my only way to stay in the game convinces nobody.
   if (kill && liveCards(me).length === 1) heat *= 1.8;
+  if (pair) {
+    // Two of a kind is a rare hand: far more doubted, less so after claiming that character
+    // all along or just after picking cards from the Court.
+    heat *= (1 + 0.3 * faceUp(g, role)) * Math.exp(-0.5 * pairRead(g, me, role));
+  }
 
   let quiet = 1;
   for (const f of foes) {
+    if (f.id === doomed?.id) {
+      quiet *= 0.04;
+      continue;
+    }
     const fd = dossierOf(g, f.id);
     // How much more (or less) than expected this opponent has been calling.
-    const habit = (fd.challenged + base * prior) / (fd.faced + prior) / base;
+    let habit = (fd.challenged + base * prior) / (fd.faced + prior) / base;
     let q: number;
-    if (blocking) q = f.id === blocking.actorId ? (kill ? TUNE.killBlockCallRate : TUNE.blockCallRate) : base * 0.4;
+    if (pair) {
+      // Pair claims are called on their own rarity more than on anyone's habit.
+      habit = Math.sqrt(habit);
+      const pq = n === 2 ? PAIR_CALL[2] : n === 3 ? PAIR_CALL[3] : PAIR_CALL.more;
+      q = blocking ? (f.id === blocking.actorId ? PAIR_BLOCK_CALL : 0.6 * pq) : pq * (liveCards(f).length === 1 ? 0.8 : 1);
+    } else if (blocking) q = f.id === blocking.actorId ? (kill ? TUNE.killBlockCallRate : TUNE.blockCallRate) : base * 0.4;
     else q = base * (liveCards(f).length === 1 ? 0.7 : 1);
     quiet *= 1 - Math.min(0.92, q * habit * heat);
   }
@@ -343,6 +462,13 @@ function openChance(g: Game, bot: Player, action: ActionType, t?: Player): numbe
   if (info.blockers === "none" || !info.blockedBy.length) return 1;
   if (info.blockers === "target") {
     if (!t) return 1;
+    if (info.pairBlock) {
+      // Only a target with two cards may claim the pair, and a bluffed one is very rare.
+      if (liveCards(t).length < 2) return 1;
+      let holds = 0;
+      for (const r of info.blockedBy) holds = Math.max(holds, pairHoldChance(g, bot, t, r));
+      return 1 - (holds * 0.98 + (1 - holds) * 0.02);
+    }
     let lacks = 1;
     for (const r of info.blockedBy) lacks *= 1 - holdChance(g, bot, t, r);
     const bluffs = KILLS.includes(action) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
@@ -365,9 +491,13 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
     case "foreignAid":
       return 2 + reach(bot, 2);
     case "tax":
-      return 3 + reach(bot, 3);
-    case "steal": {
-      const amount = Math.min(2, t?.coins ?? 0);
+    case "windfall": {
+      const amount = TAKE_AMOUNT[action]!;
+      return amount + reach(bot, amount);
+    }
+    case "steal":
+    case "plunder": {
+      const amount = Math.min(STEAL_AMOUNT[action]!, t?.coins ?? 0);
       if (!t || amount === 0) return null;
       let v = amount * (1 + rivalry(g)) + reach(bot, amount);
       // Keeps them from affording a Coup next turn.
@@ -375,14 +505,16 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       return v;
     }
     case "assassinate":
+    case "ambush":
       // The same kill as a Coup for 4 coins less.
-      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) : null;
+      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS[action].cost) : null;
     case "coup":
       return t ? 0.55 * killValue(g, t) + 1.5 + ACTIONS.coup.cost : null;
-    case "exchange": {
-      // Worth more the weaker the hand.
+    case "exchange":
+    case "grandExchange": {
+      // Worth more the weaker the hand; four cards to choose from beat two.
       const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
-      return 0.6 + 0.55 * weakness;
+      return action === "exchange" ? 0.6 + 0.55 * weakness : 1.2 + 0.7 * weakness;
     }
   }
 }
@@ -400,15 +532,19 @@ function harm(g: Game, bot: Player, act: Act, cards = liveCards(bot).length): nu
   const mine = act.targetId === bot.id;
   switch (act.type) {
     case "assassinate":
+    case "ambush":
     case "coup":
       return mine ? ownLoss(cards) : 0;
     case "steal":
-      return mine ? Math.min(2, bot.coins) * (1 + rivalry(g)) : 0;
+    case "plunder":
+      return mine ? Math.min(STEAL_AMOUNT[act.type]!, bot.coins) * (1 + rivalry(g)) : 0;
     case "tax":
-      return 3 * rivalry(g);
+    case "windfall":
+      return TAKE_AMOUNT[act.type]! * rivalry(g);
     case "foreignAid":
       return 2 * rivalry(g);
     case "exchange":
+    case "grandExchange":
       return rivalry(g);
     default:
       return 0;
@@ -441,22 +577,14 @@ export function chooseMove(g: Game, bot: Player): Move {
     case "respondBlock":
       return respondToBlock(g, bot, ph);
     case "challengeDefense": {
-      const proof = bot.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole);
+      // A pair is proven only by holding both; otherwise give up the card worth least.
+      const proof = backs(bot, ph.claimedRole, ph.pair) ? bot.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole) : -1;
       return { type: "reveal", cardIndex: proof >= 0 ? proof : leastValuableCard(g, bot) };
     }
     case "loseInfluence":
       return { type: "reveal", cardIndex: leastValuableCard(g, bot) };
-    case "exchange": {
-      const ranked = ph.options
-        .map((role, i) => ({ role, i, v: keepValue(g, bot, role) }))
-        .sort((a, b) => b.v - a.v);
-      // Prefer different characters so the bot has more options.
-      const keep: number[] = [];
-      const seen = new Set<Role>();
-      for (const c of ranked) if (keep.length < ph.keepCount && !seen.has(c.role)) (keep.push(c.i), seen.add(c.role));
-      for (const c of ranked) if (keep.length < ph.keepCount && !keep.includes(c.i)) keep.push(c.i);
-      return { type: "exchange", keep };
-    }
+    case "exchange":
+      return { type: "exchange", keep: chooseKeep(g, bot, ph.options, ph.keepCount) };
   }
   return { type: "pass" };
 }
@@ -471,14 +599,15 @@ function chooseAction(g: Game, bot: Player): Move {
       if (w === null) continue;
       let ev = w;
       if (info.claim) {
-        const risk = challengeRisk(g, bot, info.claim);
-        if (hasRole(bot, info.claim)) {
+        const doomed = t && KILLS.includes(action) && !info.blockedBy.length && liveCards(t).length === 1 ? t : undefined;
+        const risk = challengeRisk(g, bot, info.claim, undefined, info.pair, doomed);
+        if (backs(bot, info.claim, info.pair)) {
           // Being called on the truth costs the caller a card.
           ev = w + risk * 0.6 * TUNE.card * share(g);
         } else {
           if (risk >= 1) continue;
           // Caught: the action fails, its cost comes back, and a card is gone.
-          ev = (1 - risk) * w - risk * ownLoss(liveCards(bot).length) - reluctance(bot);
+          ev = (1 - risk) * w - risk * ownLoss(liveCards(bot).length) - reluctance(bot) - (info.pair ? PAIR_RELUCTANCE : 0);
         }
       }
       options.push({ move: { type: "action", action, ...(t ? { targetId: t.id } : {}) }, ev });
@@ -500,18 +629,25 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
 
   const options: Option[] = [{ move: { type: "pass" }, ev: -hurt }];
 
+  const blocks = blockOptions(g, bot);
   if (info.claim && canChallenge(g, bot)) {
-    const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act)));
+    const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act), info.pair));
     if (p >= 1) return { type: "challenge" };
-    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * TUNE.caution + doubt(bot) });
+    // On my last card against a kill I cannot block, losing the challenge costs no more than
+    // letting it land: nothing to lose by calling.
+    const doomed = act.targetId === bot.id && KILLS.includes(act.type) && cards === 1 && !blocks.length;
+    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * (doomed ? 1 : TUNE.caution) + doubt(bot) });
   }
 
-  for (const role of blockOptions(g, bot)) {
-    const risk = challengeRisk(g, bot, role, act);
-    if (hasRole(bot, role)) {
+  const pairBlock = !!info.pairBlock;
+  for (const role of blocks) {
+    const risk = challengeRisk(g, bot, role, act, pairBlock);
+    if (backs(bot, role, pairBlock)) {
       options.push({ move: { type: "block", role }, ev: risk * 0.5 * foeLoss(g, actor) });
     } else if (risk < 1) {
-      options.push({ move: { type: "block", role }, ev: -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) });
+      // A bluffed Bulwark risks both cards at once: it is very rarely worth it.
+      const ev = -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) - (pairBlock ? 3 * PAIR_RELUCTANCE : 0);
+      options.push({ move: { type: "block", role }, ev });
     }
   }
   return pick(options, TUNE.responseTemp);
@@ -521,11 +657,14 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
 function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respondBlock" }>): Move {
   const act = ph.act;
   const blocker = g.players.find((p) => p.id === ph.block.blockerId)!;
-  const p = hunch(suspicion(g, bot, blocker, ph.block.role, trustInBlock(g, act, blocker)));
+  const p = hunch(suspicion(g, bot, blocker, ph.block.role, trustInBlock(g, act, blocker), ph.block.pair));
   if (p >= 1) return { type: "challenge" };
 
   let win = foeLoss(g, blocker);
-  if (act.actorId === bot.id) {
+  if (act.type === "coup") {
+    // A caught Bulwark costs the blocker a card for the lie, then the Coup takes the other.
+    win += aliveCount(g) === 2 ? TUNE.win : 13 * share(g);
+  } else if (act.actorId === bot.id) {
     // My action goes ahead after all.
     const target = g.players.find((x) => x.id === act.targetId);
     win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (KILLS.includes(act.type) ? 0.5 : 1);
@@ -547,6 +686,32 @@ function keepValue(g: Game, bot: Player, role: Role): number {
   // Keeping the card I have been claiming keeps my story true.
   if ((dossierOf(g, bot.id).stood[role] ?? 0) > 0) v += 0.6;
   return v + Math.random() * 0.5;
+}
+
+/**
+ * Which `count` of `options` to keep after an exchange: the best characters, preferring
+ * different ones so there is more to claim, unless two of a kind are worth keeping as a pair.
+ */
+function chooseKeep(g: Game, bot: Player, options: Role[], count: number): number[] {
+  const v = options.map((r) => keepValue(g, bot, r));
+  if (count !== 2) {
+    const ranked = options.map((role, i) => ({ role, i, v: v[i] })).sort((a, b) => b.v - a.v);
+    const keep: number[] = [];
+    const seen = new Set<Role>();
+    for (const c of ranked) if (keep.length < count && !seen.has(c.role)) (keep.push(c.i), seen.add(c.role));
+    for (const c of ranked) if (keep.length < count && !keep.includes(c.i)) keep.push(c.i);
+    return keep;
+  }
+  let best: number[] = [0, 1];
+  let bestV = -Infinity;
+  for (let i = 0; i < options.length; i++)
+    for (let j = i + 1; j < options.length; j++) {
+      const same = options[i] === options[j];
+      // Two of a kind is worth its pair power, less what a second distinct character offers.
+      const total = v[i] + v[j] + (same ? PAIR_KEEP[options[i]] - 2.5 : 0);
+      if (total > bestV) (bestV = total), (best = [i, j]);
+    }
+  return best;
 }
 
 function leastValuableCard(g: Game, p: Player): number {

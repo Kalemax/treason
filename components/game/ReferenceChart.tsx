@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { VARIANT } from "@/lib/variant";
+import { PairMark } from "./ActionPicker";
 
 interface Entry {
   role?: Role;
@@ -30,6 +31,27 @@ const CHARACTERS: Entry[] = [
   { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Envoy" },
   { role: "warden", action: "No action", blocks: "assassination" },
 ];
+
+/** Twins: what two of each character allows, one line each. */
+const PAIRS: { role: Role; name: string; text: string }[] = [
+  { role: "magnate", name: "Windfall", text: "take 5 coins" },
+  { role: "shade", name: "Ambush", text: "pay 3, target loses a card, no block" },
+  { role: "corsair", name: "Plunder", text: "take up to 4, blocked like Steal" },
+  { role: "envoy", name: "Grand Exchange", text: "draw 4, keep 2" },
+  { role: "warden", name: "Bulwark", text: "block a Coup aimed at you" },
+];
+
+function PairRow({ role, name, text }: { role: Role; name: string; text: string }) {
+  const info = ROLES[role];
+  return (
+    <li className="ref-pair" style={{ "--role": info.color, "--role-accent": info.accent } as CSSProperties}>
+      <PairMark role={role} size={20} />
+      <span className="ref-pair-text">
+        <b>{name}</b> <span className="ref-pair-sub">{text}</span>
+      </span>
+    </li>
+  );
+}
 
 function Row({ e }: { e: Entry }) {
   const info = e.role ? ROLES[e.role] : undefined;
@@ -98,6 +120,13 @@ export function ReferenceChart() {
       <ul className="ref-list">
         {CHARACTERS.map((e) => (
           <Row key={e.action + (e.role ?? "")} e={e} />
+        ))}
+      </ul>
+      <h3 className="ref-group">Pairs</h3>
+      <p className="ref-pairs-note">With two cards, claim two of one character. Show both to prove it.</p>
+      <ul className="ref-pairs">
+        {PAIRS.map((p) => (
+          <PairRow key={p.role} {...p} />
         ))}
       </ul>
     </section>

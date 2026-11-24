@@ -5,6 +5,7 @@
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
 import type { Move } from "../lib/engine";
+import { ACTIONS } from "../lib/roles";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -31,7 +32,9 @@ function myMove(v: GameView): Move | null {
   switch (ph.type) {
     case "action": {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
-      const action = any(v.you.actions);
+      // Lean on the pair powers so a short game exercises them.
+      const pairs = v.you.actions.filter((a) => ACTIONS[a].pair);
+      const action = pairs.length && Math.random() < 0.4 ? any(pairs) : any(v.you.actions);
       const foes = v.players.filter((p) => p.alive && p.id !== me.id);
       return { type: "action", action, targetId: any(foes).id };
     }
@@ -45,7 +48,9 @@ function myMove(v: GameView): Move | null {
     }
     case "challengeDefense": {
       if (ph.defenderId !== me.id) return null;
-      const proof = me.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole);
+      // A pair is proven only by holding both copies; then either one may be picked.
+      const copies = me.cards.filter((c) => !c.revealed && c.role === ph.claimedRole).length;
+      const proof = copies >= (ph.pair ? 2 : 1) ? me.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole) : -1;
       return { type: "reveal", cardIndex: proof >= 0 ? proof : firstLive };
     }
     case "loseInfluence":
@@ -82,7 +87,8 @@ async function main() {
   }
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
-  console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
+  const pairLines = v.log.filter((e) => /claims two |claiming two |reveals two |Bulwark/.test(e.text)).length;
+  console.log(`finished: ${winner.name} won after ${moves} moves from the human seat (${pairLines} pair log lines in the last ${v.log.length})`);
 }
 
 main().catch((e) => {

@@ -13,7 +13,27 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 | Envoy | Exchange: draw 2 from the Court, return 2 | Blocks stealing |
 | Warden | — | Blocks assassination |
 
-General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
+General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7; mandatory at 10+ coins; only Bulwark below can stop it).
+
+### Variant: Twins (`twin-claims`)
+
+A player with two face-down cards may claim to hold a **pair** (two of the same character) for a
+stronger power. A pair claim can be challenged like any claim. It is proven only by holding both:
+they are shown, shuffled back into the Court and replaced, and the challenger loses a card. Failing
+that, the claimant loses one card of their choice and the action (or block) fails.
+
+| Pair | Power | Effect |
+| --- | --- | --- |
+| Two Magnates | Windfall | Take 5 coins. Not blockable. |
+| Two Shades | Ambush | Pay 3, target loses an influence. Cannot be blocked. |
+| Two Corsairs | Plunder | Take up to 4 coins from a player. Blocked by Corsair or Envoy, like Steal. |
+| Two Envoys | Grand Exchange | Draw up to 4 from the Court, keep 2. |
+| Two Wardens | Bulwark (block) | A Coup aimed at you fails. The attacker's 7 coins stay spent. |
+
+A Coup aimed at a player with two cards now waits for that player alone to allow it or claim
+Bulwark; nobody can challenge the Coup itself, but anyone may challenge the Bulwark. A caught
+Bulwark bluff costs a card for the lie and then the Coup takes the other. A Coup at a player on
+their last card lands at once.
 
 ## Bots
 
