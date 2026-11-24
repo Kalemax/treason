@@ -74,7 +74,9 @@ function FrameOrnaments() {
 export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
   const r = ROLES[role];
   const Portrait = PORTRAITS[role];
-  const rules = [r.action, r.block].filter(Boolean).join(" ");
+  const rules = [r.action?.replace(/\n/g, " "), r.block].filter(Boolean).join(" ");
+  // Several actions (the Confessor): one short line each, set a size smaller to fit the box.
+  const actions = r.action ? r.action.split("\n") : [];
   const onlyBlock = !r.action && !!r.block;
   return (
     <div
@@ -87,8 +89,10 @@ export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
       <div className="cardface-art">
         <Portrait />
       </div>
-      <div className={`cardface-text${onlyBlock ? " only-block" : ""}`}>
-        {r.action && <ActionLine text={r.action} />}
+      <div className={`cardface-text${onlyBlock ? " only-block" : ""}${actions.length > 1 ? " dense" : ""}`}>
+        {actions.map((a) => (
+          <ActionLine key={a} text={a} />
+        ))}
         {r.action && r.block && <span className="cf-rule" aria-hidden="true" />}
         {r.block &&
           (onlyBlock ? (

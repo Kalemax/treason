@@ -18,6 +18,7 @@ export type HeraldKind =
   | "exchange"
   | "house"
   | "question"
+  | "miss"
   | "start"
   | "info";
 
@@ -30,6 +31,7 @@ export interface HeraldEntry {
 /** Classifies a log line by its wording (see the log() calls in lib/engine.ts). */
 export function classify(text: string): HeraldKind {
   if (/ wins!$/.test(text)) return "win";
+  if (/ is no .* coins are lost/.test(text)) return "miss";
   if (/has been exiled/.test(text)) return "exile";
   if (/loses influence|cannot prove|loses the challenge/.test(text)) return "lost";
   if (/(reveals|shows) .* wins the challenge/.test(text)) return "reveal";
@@ -37,7 +39,8 @@ export function classify(text: string): HeraldKind {
   if (/ blocks |block stands|block fails/.test(text)) return "block";
   if (/\(\+\d+\)|steals \d/.test(text)) return "gain";
   if (/defect|sway|now stands with|With the Rose|houses are divided|No house protects/.test(text)) return "house";
-  if (/question|shows a card|swap that card|hands the card back/.test(text)) return "question";
+  if (/question|looks at .* card|swap that card|hands the card back/.test(text)) return "question";
+  if (/denounce/.test(text)) return "blade";
   if (/Foreign Aid|Tax|steal from|Alms box/.test(text)) return "coins";
   if (/assassinate|Coup/.test(text)) return "blade";
   if (/exchange|consult/i.test(text)) return "exchange";
@@ -56,6 +59,7 @@ export const KIND_SOUND: Partial<Record<HeraldKind, Sfx>> = {
   exchange: "flip",
   house: "flip",
   question: "flip",
+  miss: "block",
   start: "flip",
 };
 
@@ -201,6 +205,14 @@ export function HeraldIcon({ kind }: { kind: HeraldKind }) {
           <rect x="5" y="3" width="14" height="18" rx="2" fill="currentColor" fillOpacity=".2" />
           <circle cx="12" cy="10" r="2.6" fill="currentColor" />
           <path d="M10.8 12h2.4l1 5h-4.4z" fill="currentColor" />
+        </svg>
+      );
+    case "miss":
+      // A name called, and wrong: a circle struck through.
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity=".18" />
+          <path d="M6 18 18 6" strokeWidth="2.2" />
         </svg>
       );
     case "start":

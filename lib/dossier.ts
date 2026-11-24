@@ -135,6 +135,17 @@ export function noteDenied(g: HasDossiers, playerId: string, role: Role) {
   d.lean[role] = Math.max(LEAN_MIN, Math.min(0, d.lean[role] ?? 0) - 0.7);
 }
 
+/**
+ * A Denounce named `role` and missed: the whole table now knows this player held none of it at
+ * that moment. The strongest negative read there is; it fades like any other when the hand changes.
+ */
+export function noteCleared(g: HasDossiers, playerId: string, role: Role) {
+  const d = dossierOf(g, playerId);
+  d.lean[role] = LEAN_MIN;
+  delete d.stood[role];
+  dropHeld(d, role);
+}
+
 /** The table now knows for certain this player holds `role` face down. */
 export function noteHolds(g: HasDossiers, playerId: string, role: Role) {
   const d = dossierOf(g, playerId);

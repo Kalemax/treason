@@ -1,9 +1,9 @@
-// Bots in Rose & Thorn: private memory, the house rule, Pilfer and the Confessor.
+// Bots in Rose & Thorn: private memory, the house rule, Pilfer, and the Confessor's Question and Denounce.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chooseMove, denialSuspicion, knownCards, lieProbability, pendingBots, suspicion } from "../lib/bots";
 import { dossierOf } from "../lib/dossier";
-import { addBot, applyMove, canTarget, createGame, getPlayer, type Game, type Player } from "../lib/engine";
+import { addBot, applyMove, canTarget, createGame, getPlayer, notesOn, type Game, type Player } from "../lib/engine";
 import { ACTIONS, type Role } from "../lib/roles";
 import { viewFor } from "../lib/view";
 
@@ -39,7 +39,7 @@ test("a bot that has seen your Shade believes your Shade and doubts your Magnate
   give(ps[2], "warden", "corsair");
   const shadeBefore = suspicion(g, ps[0], ps[1], "shade", 2);
   const magnateBefore = suspicion(g, ps[0], ps[1], "magnate", 1.6);
-  g.botNotes = { [ps[0].id]: { [ps[1].id]: { cardIndex: 0, role: "shade" } } };
+  g.notes = { [ps[0].id]: { [ps[1].id]: [{ cardIndex: 0, role: "shade" }] } };
   assert.deepEqual(knownCards(g, ps[0], ps[1]), ["shade"]);
   assert.equal(lieProbability(g, ps[0], ps[1], "shade"), 0);
   assert.ok(suspicion(g, ps[0], ps[1], "shade", 2) < 0.01 && suspicion(g, ps[0], ps[1], "shade", 2) < shadeBefore);
@@ -54,7 +54,7 @@ test("a bot that has seen your Magnate always calls your Pilfer", () => {
     const { g, ps } = table();
     give(ps[0], "magnate", "corsair");
     g.alms = 3;
-    g.botNotes = { [ps[1].id]: { [ps[0].id]: { cardIndex: 0, role: "magnate" } } };
+    g.notes = { [ps[1].id]: { [ps[0].id]: [{ cardIndex: 0, role: "magnate" }] } };
     applyMove(g, ps[0].id, { type: "action", action: "pilfer" });
     assert.deepEqual(chooseMove(g, ps[1]), { type: "challenge" });
   }
@@ -77,27 +77,83 @@ test("a Pilfer by someone who has been collecting Tax is doubted", () => {
   assert.ok(denialSuspicion(g, ps[0], ps[1], "magnate", 1.2) < 0.01);
 });
 
-test("Questioned, a bot shows the weaker card or the one it has already claimed", () => {
-  for (let i = 0; i < 40; i++) {
+test("with a card seen and the coins to pay, a bot Denounces that very card", () => {
+  let denounced = 0;
+  for (let i = 0; i < 100; i++) {
     const { g, ps } = table();
-    give(ps[1], "magnate", "confessor");
-    g.currentPlayerId = ps[0].id;
-    g.phase = { type: "showCard", act: { type: "question", actorId: ps[0].id, targetId: ps[1].id } };
-    assert.deepEqual(chooseMove(g, ps[1]), { type: "show", cardIndex: 1 });
-    // The Magnate is the story already told: showing it gives nothing new away.
-    dossierOf(g, ps[1].id).stood.magnate = 2;
-    give(ps[1], "magnate", "shade");
-    assert.deepEqual(chooseMove(g, ps[1]), { type: "show", cardIndex: 0 });
+    give(ps[0], "confessor", "warden");
+    give(ps[1], "shade", "corsair");
+    ps[0].coins = 6;
+    g.notes = { [ps[0].id]: { [ps[1].id]: [{ cardIndex: 0, role: "shade" }] } };
+    const m = chooseMove(g, ps[0]);
+    if (m.type === "action" && m.action === "denounce") {
+      denounced++;
+      assert.equal(m.targetId, ps[1].id);
+      assert.equal(m.role, "shade");
+    }
   }
+  assert.ok(denounced > 50, `denounced the seen Shade ${denounced}/100`);
 });
 
-test("examining, a bot mostly swaps away a Magnate and leaves a Confessor", () => {
+test("a bot on a read names the character the table thinks the target holds", () => {
+  const named: Record<string, number> = {};
+  for (let i = 0; i < 100; i++) {
+    const { g, ps } = table();
+    give(ps[0], "confessor", "warden");
+    ps[0].coins = 6;
+    dossierOf(g, ps[1].id).lean.magnate = 1.8;
+    dossierOf(g, ps[1].id).stood.magnate = 3;
+    const m = chooseMove(g, ps[0]);
+    if (m.type === "action" && m.action === "denounce") named[m.role!] = (named[m.role!] ?? 0) + 1;
+  }
+  const total = Object.values(named).reduce((a, b) => a + b, 0);
+  assert.ok(total > 0, "it Denounces a player who keeps collecting Tax");
+  assert.equal(Object.keys(named).join(), "magnate");
+});
+
+test("Denounced on its last card and it would hit, a bot calls the Confessor more often than when it would miss", () => {
+  let callHit = 0;
+  let callMiss = 0;
+  for (let i = 0; i < 200; i++) {
+    const { g, ps } = table();
+    ps[1].cards = [
+      { role: "warden", revealed: true },
+      { role: "magnate", revealed: false },
+    ];
+    give(ps[0], "confessor", "warden");
+    ps[0].coins = 5;
+    applyMove(g, ps[0].id, { type: "action", action: "denounce", targetId: ps[1].id, role: "magnate" });
+    if (chooseMove(g, ps[1]).type === "challenge") callHit++;
+    g.phase = { type: "respondAction", act: { type: "denounce", actorId: ps[0].id, targetId: ps[1].id, role: "shade" }, awaiting: [ps[1].id, ps[2].id], challengeAllowed: true };
+    if (chooseMove(g, ps[1]).type === "challenge") callMiss++;
+  }
+  assert.ok(callHit > callMiss * 2 && callHit > 60, `called a hit ${callHit}/200, a miss ${callMiss}/200`);
+});
+
+test("a bot whose card was seen by a rival with coins Consults more", () => {
+  let plain = 0;
+  let read = 0;
+  for (let i = 0; i < 300; i++) {
+    const { g, ps } = table();
+    give(ps[0], "confessor", "magnate");
+    ps[1].coins = 6;
+    let m = chooseMove(g, ps[0]);
+    if (m.type === "action" && m.action === "consult") plain++;
+    g.notes = { [ps[1].id]: { [ps[0].id]: [{ cardIndex: 1, role: "magnate" }] } };
+    m = chooseMove(g, ps[0]);
+    if (m.type === "action" && m.action === "consult") read++;
+  }
+  assert.ok(read > plain * 2, `consulted ${read}/300 when read, ${plain}/300 when not`);
+});
+
+test("examining without the coins to Denounce, a bot mostly swaps away a Magnate and leaves a Confessor", () => {
   let swapStrong = 0;
   let swapWeak = 0;
   for (let i = 0; i < 200; i++) {
     const { g, ps } = table();
     // (Holding no Corsair, so a Confessor blocks nothing of mine.)
     give(ps[0], "shade", "magnate");
+    ps[0].coins = 0;
     const act = { type: "question" as const, actorId: ps[0].id, targetId: ps[1].id };
     g.phase = { type: "examine", act, cardIndex: 0, role: "magnate" };
     if ((chooseMove(g, ps[0]) as { swap: boolean }).swap) swapStrong++;
@@ -106,6 +162,18 @@ test("examining, a bot mostly swaps away a Magnate and leaves a Confessor", () =
   }
   assert.ok(swapStrong > 150, `swapped a Magnate ${swapStrong}/200`);
   assert.ok(swapWeak < 60, `swapped a Confessor ${swapWeak}/200`);
+});
+
+test("examining with a Denounce in reach, a bot leaves the Magnate it means to Denounce", () => {
+  let leave = 0;
+  for (let i = 0; i < 200; i++) {
+    const { g, ps } = table();
+    give(ps[0], "shade", "confessor");
+    ps[0].coins = 5;
+    g.phase = { type: "examine", act: { type: "question", actorId: ps[0].id, targetId: ps[1].id }, cardIndex: 0, role: "magnate" };
+    if (!(chooseMove(g, ps[0]) as { swap: boolean }).swap) leave++;
+  }
+  assert.ok(leave > 140, `left the Magnate ${leave}/200`);
 });
 
 test("bots only ever aim at legal targets, and bot games finish", () => {
@@ -153,7 +221,12 @@ test("nothing a bot privately saw reaches any client", () => {
       for (const p of g.players) {
         const v = viewFor(g, p.id);
         const sent = JSON.stringify(v);
-        assert.ok(!sent.includes("botNotes") && !sent.includes("dossier") && !sent.includes("persona"));
+        assert.ok(!sent.includes("notes") && !sent.includes("dossier") && !sent.includes("persona"));
+        // Each player's view carries exactly their own unchanged notes, and nobody else's.
+        // (At the end every hand is face up anyway, so the list is dropped.)
+        const own: { playerId: string; cardIndex: number; role: string }[] = (g.phase.type as string) === "ended" ? [] : g.players.filter((q) => q.id !== p.id).flatMap((q) => notesOn(g, p.id, q.id).map((n) => ({ playerId: q.id, ...n })));
+        assert.deepEqual(v.you?.known ?? [], own);
+        for (const k of v.you?.known ?? []) assert.equal(getPlayer(g, k.playerId).cards[k.cardIndex].role, k.role);
         if (g.phase.type === "examine" && g.phase.act.actorId !== p.id) assert.ok(v.phase.type === "examine" && !("role" in v.phase));
       }
     }

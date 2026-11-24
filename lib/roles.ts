@@ -18,7 +18,8 @@ export type ActionType =
   | "assassinate"
   | "steal"
   | "consult"
-  | "question";
+  | "question"
+  | "denounce";
 
 export interface RoleInfo {
   name: string;
@@ -57,7 +58,8 @@ export const ROLES: Record<Role, RoleInfo> = {
   confessor: {
     name: "Confessor",
     epithet: "Keeper of Secrets",
-    action: "Consult: swap 1 with the Court. Question: see a rival's card.",
+    // One action per line; the card face sets each on its own line.
+    action: "Question: see a random card, +1 coin.\nDenounce (5): name a card. If held, it is lost.\nConsult: draw 1, return 1.",
     block: "Blocks stealing.",
     color: "#4a2f14",
     accent: "#f2a65a",
@@ -155,6 +157,15 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: [],
     blockers: "none",
   },
+  denounce: {
+    label: "Denounce",
+    cost: 5,
+    needsTarget: true,
+    hostile: true,
+    claim: "confessor",
+    blockedBy: [],
+    blockers: "none",
+  },
 };
 
 /** The claim behind an action, if any: a character held, or (inverted) one not held. */
@@ -168,6 +179,9 @@ export function claimOf(a: ActionType): { role: Role; inverted: boolean } | null
 /** Cards drawn from the Court by Consult. */
 export const CONSULT_DRAW = 1;
 
+/** Coins a Question takes from the Treasury once it resolves. */
+export const QUESTION_PAY = 1;
+
 export const ACTION_ORDER: ActionType[] = [
   "income",
   "foreignAid",
@@ -180,4 +194,5 @@ export const ACTION_ORDER: ActionType[] = [
   "steal",
   "consult",
   "question",
+  "denounce",
 ];

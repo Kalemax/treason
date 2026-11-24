@@ -40,7 +40,7 @@ const LOG: LogEntry[] = [
   { id: 8, text: "Cassius pays 2 into the Alms box to sway Odette." },
 ];
 
-const ALL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup", "defect", "sway", "pilfer", "tax", "assassinate", "steal", "consult", "question"];
+const ALL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup", "defect", "sway", "pilfer", "tax", "assassinate", "steal", "consult", "question", "denounce"];
 const BUT = (...not: ActionType[]) => ALL_ACTIONS.filter((a) => !not.includes(a));
 
 /** The players I may aim each targeted action at, as the engine would work them out. */
@@ -94,8 +94,21 @@ const PILFER_LOG: LogEntry[] = [
   { id: 11, text: "Isolde shows Shade and Warden: no Magnate. Isolde wins the challenge." },
 ];
 
+const DENOUNCE_LOG: LogEntry[] = [
+  ...LOG,
+  { id: 9, text: "Rowan claims Confessor to question Isolde." },
+  { id: 10, text: "Rowan looks at Isolde's left card." },
+  { id: 11, text: "Rowan hands the card back to Isolde." },
+  { id: 12, text: "Rowan takes 1 coin for the Question (+1)." },
+  { id: 13, text: "Rowan claims Confessor and pays 5 to denounce Fenwick the Unready as a Magnate." },
+  { id: 14, text: "Rowan denounces Fenwick the Unready as a Magnate." },
+];
+
+/** What Rowan saw when Questioning: Isolde's left card. Rowan's eyes only. */
+const KNOWN = [{ playerId: ISOLDE, cardIndex: 0, role: "magnate" as Role }];
+
 /** Every in-game state worth looking at. Keys are used as ?s=<key> on /dev/table. */
-export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> = {
+export const TABLE_FIXTURES: Record<string, { label: string; view: GameView; ui?: { targeting?: ActionType; naming?: string } }> = {
   myTurn: {
     label: "My turn (5 coins)",
     view: view({ type: "action" }, { you: { actions: BUT("coup"), canChallenge: false, blockOptions: [] } }),
@@ -301,16 +314,8 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       { currentPlayerId: CASSIUS, you: { actions: [], canChallenge: true, blockOptions: [] } },
     ),
   },
-  showCardMe: {
-    label: "Question: I must show a card",
-    view: view({ type: "showCard", act: { type: "question", actorId: CASSIUS, targetId: ME } }, { currentPlayerId: CASSIUS }),
-  },
-  showCardOther: {
-    label: "Question: someone else is choosing a card to show",
-    view: view({ type: "showCard", act: { type: "question", actorId: ME, targetId: FENWICK } }),
-  },
   examineMe: {
-    label: "Question: I examine their card (leave / make them swap)",
+    label: "Question: I look at their random card (leave / make them swap, +1 either way)",
     view: view({ type: "examine", act: { type: "question", actorId: ME, targetId: FENWICK }, cardIndex: 1, role: "shade" }),
   },
   examineMine: {
@@ -318,8 +323,72 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     view: view({ type: "examine", act: { type: "question", actorId: CASSIUS, targetId: ME }, cardIndex: 0 }, { currentPlayerId: CASSIUS }),
   },
   examineOther: {
-    label: "Question: someone else examines a third player's card",
-    view: view({ type: "examine", act: { type: "question", actorId: ISOLDE, targetId: BRAM }, cardIndex: 0 }, { currentPlayerId: ISOLDE }),
+    label: "Question: someone else looks at a third player's card (marked on the seat)",
+    view: view({ type: "examine", act: { type: "question", actorId: ISOLDE, targetId: CASSIUS }, cardIndex: 1 }, { currentPlayerId: ISOLDE }),
+  },
+  knownMarker: {
+    label: "Notes: I know one of Isolde's cards (marker on her seat), my turn",
+    view: view({ type: "action" }, { you: { actions: BUT("coup"), canChallenge: false, blockOptions: [], known: KNOWN } }),
+  },
+  denounceTarget: {
+    label: "Denounce: choose a target",
+    view: view({ type: "action" }, { you: { actions: BUT("coup"), canChallenge: false, blockOptions: [], known: KNOWN } }),
+    ui: { targeting: "denounce" },
+  },
+  denounceName: {
+    label: "Denounce: name a character (no note on the target)",
+    view: view({ type: "action" }, { you: { actions: BUT("coup"), canChallenge: false, blockOptions: [], known: KNOWN } }),
+    ui: { targeting: "denounce", naming: FENWICK },
+  },
+  denounceNameSeen: {
+    label: "Denounce: name a character (I saw one of the target's cards)",
+    view: view({ type: "action" }, { you: { actions: BUT("coup"), canChallenge: false, blockOptions: [], known: KNOWN } }),
+    ui: { targeting: "denounce", naming: ISOLDE },
+  },
+  respondDenounceMe: {
+    label: "Denounce: I am denounced as a Magnate and hold one (challenge / allow)",
+    view: view(
+      { type: "respondAction", act: { type: "denounce", actorId: CASSIUS, targetId: ME, role: "magnate" }, awaiting: [ME, ISOLDE, BRAM, FENWICK], challengeAllowed: true },
+      { currentPlayerId: CASSIUS, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  respondDenounceMeMiss: {
+    label: "Denounce: I am denounced as a Shade and hold none",
+    view: view(
+      { type: "respondAction", act: { type: "denounce", actorId: CASSIUS, targetId: ME, role: "shade" }, awaiting: [ME, ISOLDE, BRAM, FENWICK], challengeAllowed: true },
+      { currentPlayerId: CASSIUS, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  respondDenounceOther: {
+    label: "Denounce: someone denounces a third player (challenge / allow)",
+    view: view(
+      { type: "respondAction", act: { type: "denounce", actorId: ISOLDE, targetId: BRAM, role: "corsair" }, awaiting: [ME, BRAM, CASSIUS, FENWICK], challengeAllowed: true },
+      { currentPlayerId: ISOLDE, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  denounceHit: {
+    label: "Denounce: a hit (Fenwick loses his Magnate)",
+    view: view(
+      { type: "action" },
+      {
+        currentPlayerId: ISOLDE,
+        players: six(0).map((p) => (p.id === FENWICK ? { ...p, cards: [down, lost("magnate")] } : p)),
+        log: [...DENOUNCE_LOG, { id: 15, text: "Fenwick the Unready loses influence: Magnate is revealed." }],
+        you: { actions: [], canChallenge: false, blockOptions: [], known: KNOWN },
+      },
+    ),
+  },
+  denounceMiss: {
+    label: "Denounce: a miss (Fenwick is no Magnate)",
+    view: view(
+      { type: "action" },
+      {
+        currentPlayerId: ISOLDE,
+        players: six(0),
+        log: [...DENOUNCE_LOG, { id: 15, text: "Fenwick the Unready is no Magnate. The 5 coins are lost." }],
+        you: { actions: [], canChallenge: false, blockOptions: [], known: KNOWN },
+      },
+    ),
   },
   consultMe: {
     label: "Consult: keep 2 of 3",

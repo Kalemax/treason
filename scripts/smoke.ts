@@ -5,6 +5,7 @@
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
 import type { Move } from "../lib/engine";
+import { ALL_ROLES } from "../lib/roles";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -31,10 +32,15 @@ function myMove(v: GameView): Move | null {
   switch (ph.type) {
     case "action": {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
-      const action = any(v.you.actions);
+      // Denounce is rarely affordable; take it often when it is, so the run exercises it.
+      const action = v.you.actions.includes("denounce") && Math.random() < 0.5 ? "denounce" : any(v.you.actions);
       // Only players the house rule allows (the server would refuse the rest).
       const legal = v.you.targets?.[action];
-      return { type: "action", action, ...(legal?.length ? { targetId: any(legal) } : {}) };
+      const targetId = legal?.length ? any(legal) : undefined;
+      // A Denounce names a character: a card this seat has seen on that player, else any.
+      const seen = (v.you.known ?? []).find((k) => k.playerId === targetId);
+      const role = action === "denounce" ? (seen?.role ?? any(ALL_ROLES)) : undefined;
+      return { type: "action", action, ...(targetId ? { targetId } : {}), ...(role ? { role } : {}) };
     }
     case "respondAction":
     case "respondBlock": {
@@ -53,8 +59,6 @@ function myMove(v: GameView): Move | null {
       return ph.playerId === me.id ? { type: "reveal", cardIndex: firstLive } : null;
     case "exchange":
       return ph.act.actorId === me.id ? { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) } : null;
-    case "showCard":
-      return ph.act.targetId === me.id ? { type: "show", cardIndex: any(me.cards.map((c, i) => (c.revealed ? -1 : i)).filter((i) => i >= 0)) } : null;
     case "examine":
       if (ph.act.actorId !== me.id) return null;
       if (!ph.role) throw new Error("examining without seeing the card");

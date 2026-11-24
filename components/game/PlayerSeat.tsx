@@ -1,8 +1,10 @@
 "use client";
 import type { CSSProperties } from "react";
-import { PlayingCard } from "@/components/cards";
+import { PlayingCard, RoleAvatar } from "@/components/cards";
 import { Coins } from "@/components/Coins";
+import { ROLES, type Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { EyeGlyph } from "./ActionPicker";
 import { HouseChip } from "./Houses";
 
 /** What a player is doing in the pending action, if anything. */
@@ -16,7 +18,6 @@ export function seatRoles(view: GameView): Record<string, SeatRole> {
     out[phase.act.actorId] = "acting";
     if (phase.act.targetId) out[phase.act.targetId] = "targeted";
   }
-  if (phase.type === "showCard" && phase.act.targetId) out[phase.act.targetId] = "questioned";
   if (phase.type === "examine" && phase.act.targetId) out[phase.act.targetId] = "questioned";
   if (phase.type === "respondBlock") out[phase.block.blockerId] = "blocking";
   if (phase.type === "challengeDefense") {
@@ -71,6 +72,8 @@ export function PlayerSeat({
   role,
   dimmed = false,
   shielded = false,
+  known,
+  examined,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -88,6 +91,10 @@ export function PlayerSeat({
   dimmed?: boolean;
   /** You are choosing a target and this player is protected by sharing your house. */
   shielded?: boolean;
+  /** Face-down cards of theirs you have seen (by Questioning them), by position. Yours alone. */
+  known?: Partial<Record<number, Role>>;
+  /** The position of the card a Confessor is looking at right now, if it is one of theirs. */
+  examined?: number;
 }) {
   const content = (
     <>
@@ -123,9 +130,20 @@ export function PlayerSeat({
       <div className="seat-hand">
         <Coins n={p.coins} size="sm" />
         <div className="seat-cards">
-          {p.cards.map((c, i) => (
-            <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />
-          ))}
+          {p.cards.map((c, i) => {
+            const seen = !c.revealed ? known?.[i] : undefined;
+            return (
+              <span key={i} className={`seat-card${seen ? " is-known" : ""}${examined === i ? " is-examined" : ""}`}>
+                <PlayingCard role={c.role} size="sm" lost={c.revealed} />
+                {seen && (
+                  <span className="known-mark" title={`You know this card: ${ROLES[seen].name}`} aria-label={`You know this card: ${ROLES[seen].name}`}>
+                    <RoleAvatar role={seen} size={22} />
+                    <EyeGlyph className="known-eye" />
+                  </span>
+                )}
+              </span>
+            );
+          })}
         </div>
       </div>
       {targetable && <span className="seat-target-cue">Choose</span>}

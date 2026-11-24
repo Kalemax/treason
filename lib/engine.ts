@@ -10,6 +10,7 @@ import {
   STARTING_COINS,
   CONSULT_DRAW,
   HOUSES,
+  QUESTION_PAY,
   claimOf,
   otherHouse,
   type ActionType,
@@ -21,6 +22,7 @@ import {
   noteCardChanged,
   noteCaught,
   noteChallenge,
+  noteCleared,
   noteConversion,
   noteDeclinedBlock,
   noteDenied,
@@ -72,8 +74,11 @@ export interface Flash {
   kind?: "proof" | "clean";
 }
 
-/** A card one player has privately seen in another's hand (by Questioning them). */
-export interface BotNote {
+/**
+ * A card one player has privately seen in another's hand (by Questioning them). Kept for every
+ * player, bot or human, until that card changes or is lost.
+ */
+export interface Note {
   cardIndex: number;
   role: Role;
 }
@@ -82,6 +87,8 @@ export interface Act {
   type: ActionType;
   actorId: string;
   targetId?: string;
+  /** Denounce: the character named. */
+  role?: Role;
   /** Target already chose "allow" before a challenge interrupted the window. */
   targetDeclinedBlock?: boolean;
 }
@@ -113,9 +120,10 @@ export type Phase =
     }
   | { type: "loseInfluence"; playerId: string; reason: string; next: Next }
   | { type: "exchange"; act: Act; options: Role[]; keepCount: number }
-  /** A Question landed: the target picks which face-down card to show the Confessor. */
-  | { type: "showCard"; act: Act }
-  /** The Confessor looks at the shown card (only they see `role`) and leaves it or has it swapped. */
+  /**
+   * A Question landed on a face-down card chosen at random. The Confessor looks at it (only they
+   * see `role`; everyone sees which card it is) and leaves it or has it swapped.
+   */
   | { type: "examine"; act: Act; cardIndex: number; role: Role }
   | { type: "ended"; winnerId: string };
 
@@ -146,10 +154,10 @@ export interface Game {
   /** Coins in the Alms box, fed by Defect and Sway, emptied by Pilfer. Public. */
   alms?: number;
   /**
-   * What each player has privately seen of another's hand: botNotes[viewer][subject]. Server
-   * only, never sent to any client; the bots read their own entry.
+   * What each player has privately seen of another's hand: notes[viewer][subject]. Each player's
+   * view carries their own entry only (you.known); the bots read theirs.
    */
-  botNotes?: Record<string, Record<string, BotNote>>;
+  notes?: Record<string, Record<string, Note[]>>;
   /** Whether the table was last announced as a free-for-all (everyone living in one house). */
   freeForAll?: boolean;
 }
@@ -160,15 +168,14 @@ export type Move =
   | { type: "kick"; playerId: string }
   | { type: "addBot" }
   | { type: "rematch" }
-  | { type: "action"; action: ActionType; targetId?: string }
+  /** `role`: the character named by a Denounce (required for it, ignored otherwise). */
+  | { type: "action"; action: ActionType; targetId?: string; role?: Role }
   | { type: "pass" }
   | { type: "challenge" }
   | { type: "block"; role: Role }
   | { type: "reveal"; cardIndex: number }
   | { type: "exchange"; keep: number[] }
-  /** Questioned: the card you show the Confessor. */
-  | { type: "show"; cardIndex: number }
-  /** Questioning: leave the shown card, or make them swap it with the Court. */
+  /** Questioning: leave the card you saw, or make them swap it with the Court. */
   | { type: "examine"; swap: boolean };
 
 export class GameError extends Error {}
@@ -229,8 +236,8 @@ export function freeForAll(g: Game): boolean {
 }
 
 /**
- * The one house rule: may `actor` act against `target` (Coup, Assassinate, Steal, Question, or
- * block their Foreign Aid)? Never against yourself or the exiled, and never against your own
+ * The one house rule: may `actor` act against `target` (Coup, Assassinate, Steal, Question,
+ * Denounce, or block their Foreign Aid)? Never against yourself or the exiled, and never against your own
  * house unless the whole table is in one house.
  */
 export function canTarget(g: Game, actor: Player, target: Player): boolean {
@@ -264,10 +271,28 @@ function flipHouse(p: Player) {
 
 /** Forget what anyone privately saw of `playerId`'s hand (one card, or all of it). */
 function forget(g: Game, playerId: string, cardIndex?: number) {
-  for (const notes of Object.values(g.botNotes ?? {})) {
-    const n = notes[playerId];
-    if (n && (cardIndex === undefined || n.cardIndex === cardIndex)) delete notes[playerId];
+  for (const bySubject of Object.values(g.notes ?? {})) {
+    const list = bySubject[playerId];
+    if (!list) continue;
+    const kept = cardIndex === undefined ? [] : list.filter((n) => n.cardIndex !== cardIndex);
+    if (kept.length) bySubject[playerId] = kept;
+    else delete bySubject[playerId];
   }
+}
+
+function remember(g: Game, viewerId: string, subjectId: string, note: Note) {
+  const bySubject = ((g.notes ??= {})[viewerId] ??= {});
+  bySubject[subjectId] = [...(bySubject[subjectId] ?? []).filter((n) => n.cardIndex !== note.cardIndex), note];
+}
+
+/**
+ * The face-down cards of `subjectId` that `viewerId` has privately seen and that are still what
+ * they were. Only ever for the viewer's own eyes (their view, or a bot's own reasoning).
+ */
+export function notesOn(g: Game, viewerId: string, subjectId: string): Note[] {
+  const subject = g.players.find((p) => p.id === subjectId);
+  if (!subject) return [];
+  return (g.notes?.[viewerId]?.[subjectId] ?? []).filter((n) => subject.cards[n.cardIndex] && !subject.cards[n.cardIndex].revealed);
 }
 
 function log(g: Game, text: string) {
@@ -369,7 +394,7 @@ function startGame(g: Game) {
   g.deck = deck;
   g.dossiers = {};
   g.alms = 0;
-  g.botNotes = {};
+  g.notes = {};
   // The winner of the last game starts; otherwise pick at random.
   const starter =
     g.players.find((p) => p.id === g.lastWinnerId) ?? g.players[Math.floor(Math.random() * g.players.length)];
@@ -433,14 +458,14 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       g.currentPlayerId = null;
       g.flash = null;
       g.alms = 0;
-      g.botNotes = {};
+      g.notes = {};
       g.lobbySince = Date.now();
       g.phase = { type: "lobby" };
       log(g, "Back to the lobby for a rematch.");
       return;
 
     case "action":
-      return declareAction(g, me, move.action, move.targetId);
+      return declareAction(g, me, move.action, move.targetId, move.role);
 
     case "pass":
       return pass(g, me);
@@ -457,8 +482,6 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
     case "exchange":
       return finishExchange(g, me, move.keep);
 
-    case "show":
-      return showCard(g, me, move.cardIndex);
 
     case "examine":
       return examine(g, me, move.swap);
@@ -479,7 +502,7 @@ export function availableActions(g: Game, p: Player): ActionType[] {
   );
 }
 
-function declareAction(g: Game, me: Player, type: ActionType, targetId?: string): void {
+function declareAction(g: Game, me: Player, type: ActionType, targetId?: string, named?: Role): void {
   if (g.phase.type !== "action") throw new GameError("Not the time to take an action");
   if (g.currentPlayerId !== me.id) throw new GameError("It's not your turn");
   const info = ACTIONS[type];
@@ -497,6 +520,10 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     if (!target || target.id === me.id || !isAlive(target)) throw new GameError("Choose a valid target");
     if (info.hostile && !canTarget(g, me, target)) throw new GameError("You can't act against your own house");
     act.targetId = target.id;
+  }
+  if (type === "denounce") {
+    if (!named || !ALL_ROLES.includes(named)) throw new GameError("Name a character to denounce");
+    act.role = named;
   }
 
   me.coins -= info.cost;
@@ -516,6 +543,7 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     steal: `${me.name} claims Corsair to steal from ${t}.`,
     consult: `${me.name} claims Confessor to consult the Court.`,
     question: `${me.name} claims Confessor to question ${t}.`,
+    denounce: `${me.name} claims Confessor and pays ${info.cost} to denounce ${t} as a ${named ? roleName(named) : ""}.`,
   };
   log(g, desc[type]);
 
@@ -606,30 +634,45 @@ function resolveAction(g: Game, act: Act): void {
       return;
     }
     case "question": {
-      if (!target || !isAlive(target)) return endTurn(g);
+      // Nothing left to look at (the target lost their last card challenging): the coin is still paid.
+      if (!target || !isAlive(target)) return payQuestion(g, actor);
+      // The game picks the card, not the target.
       const live = target.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
-      // With one card there is nothing to choose.
-      if (live.length === 1) return startExamine(g, act, target, live[0].i);
-      g.phase = { type: "showCard", act };
+      const { i: cardIndex } = live[Math.floor(Math.random() * live.length)];
+      const role = target.cards[cardIndex].role;
+      remember(g, actor.id, target.id, { cardIndex, role });
+      log(g, `${actor.name} looks at ${target.name}'s ${cardPlace(target, cardIndex)}.`);
+      g.phase = { type: "examine", act, cardIndex, role };
       return;
+    }
+    case "denounce": {
+      // The target lost their last card challenging: the coins are spent all the same.
+      if (!target || !isAlive(target) || !act.role) return endTurn(g);
+      const named = roleName(act.role);
+      log(g, `${actor.name} denounces ${target.name} as a ${named}.`);
+      const hit = target.cards.findIndex((c) => !c.revealed && c.role === act.role);
+      if (hit < 0) {
+        log(g, `${target.name} is no ${named}. The ${ACTIONS.denounce.cost} coins are lost.`);
+        noteCleared(g, target.id, act.role);
+        return endTurn(g);
+      }
+      revealCard(g, target, hit);
+      return endTurn(g);
     }
   }
 }
 
-function showCard(g: Game, me: Player, cardIndex: number): void {
-  const phase = g.phase;
-  if (phase.type !== "showCard" || phase.act.targetId !== me.id) throw new GameError("No one is questioning you");
-  const card = me.cards[cardIndex];
-  if (!card || card.revealed) throw new GameError("Choose one of your face-down cards");
-  startExamine(g, phase.act, me, cardIndex);
+/** Which card, as the table sees the hand: "left card", "right card", or "last card". */
+function cardPlace(p: Player, cardIndex: number): string {
+  if (influence(p) === 1) return "last card";
+  return cardIndex === 0 ? "left card" : "right card";
 }
 
-function startExamine(g: Game, act: Act, target: Player, cardIndex: number): void {
-  const actor = getPlayer(g, act.actorId);
-  const role = target.cards[cardIndex].role;
-  ((g.botNotes ??= {})[actor.id] ??= {})[target.id] = { cardIndex, role };
-  log(g, `${target.name} shows a card to ${actor.name}.`);
-  g.phase = { type: "examine", act, cardIndex, role };
+/** A Question is done: the Confessor takes its coin and the turn passes. */
+function payQuestion(g: Game, actor: Player): void {
+  actor.coins += QUESTION_PAY;
+  log(g, `${actor.name} takes ${QUESTION_PAY} coin for the Question (+${QUESTION_PAY}).`);
+  endTurn(g);
 }
 
 function examine(g: Game, me: Player, swap: boolean): void {
@@ -647,7 +690,7 @@ function examine(g: Game, me: Player, swap: boolean): void {
   } else {
     log(g, `${me.name} hands the card back to ${target.name}.`);
   }
-  endTurn(g);
+  payQuestion(g, me);
 }
 
 function finishExchange(g: Game, me: Player, keep: number[]): void {
@@ -821,6 +864,9 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
 
   if (phase.type === "loseInfluence") {
     if (phase.playerId !== me.id) throw new GameError("It's not you who loses influence");
+    const kept = spared(me, phase.next);
+    if (kept && card.role === kept && me.cards.some((c) => !c.revealed && c.role !== kept))
+      throw new GameError(`Give up a card other than your ${roleName(kept)}: the Denounce still goes ahead`);
     revealCard(g, me, cardIndex);
     if (checkGameOver(g)) return;
     return runNext(g, phase.next);
@@ -859,7 +905,13 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
       } else {
         next = { kind: "continueAction", act: phase.act };
       }
-      return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.`, next);
+      const goesAhead = !phase.block && phase.act.type === "denounce" && phase.act.targetId === challenger.id;
+      return loseInfluence(
+        g,
+        challenger,
+        `You lost a challenge against ${me.name}.${goesAhead ? " The Denounce still goes ahead." : ""}`,
+        next,
+      );
     }
 
     // Failed (or declined) to prove: the revealed card is the lost influence.
@@ -882,9 +934,22 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
   throw new GameError("You don't need to reveal a card now");
 }
 
+/**
+ * The character a player may not give up right now: the one a pending Denounce of them names,
+ * while they lose a card for challenging it and wrongly. The challenge costs a card of its own,
+ * and the Denounce still goes ahead after it (otherwise calling it would cost the target nothing).
+ */
+export function spared(p: Player, next: Next): Role | null {
+  if (next.kind === "endTurn" || next.act.type !== "denounce" || next.act.targetId !== p.id) return null;
+  return next.act.role ?? null;
+}
+
 function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {
   if (!isAlive(p)) return runNext(g, next);
-  const live = p.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+  let live = p.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+  const kept = spared(p, next);
+  if (kept && live.some((x) => x.c.role !== kept)) live = live.filter((x) => x.c.role !== kept);
+  // Only one card it can be: no decision to make.
   if (live.length === 1) {
     revealCard(g, p, live[0].i);
     if (checkGameOver(g)) return;

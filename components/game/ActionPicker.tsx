@@ -1,14 +1,14 @@
 "use client";
 import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
-import { ACTIONS, HOUSES, MUST_COUP_AT, ROLES, otherHouse, type ActionType } from "@/lib/roles";
+import { ACTIONS, ALL_ROLES, HOUSES, MUST_COUP_AT, ROLES, otherHouse, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { HouseGlyph } from "./Houses";
-import { roleStyle, type Send } from "./shared";
+import { playerName, roleStyle, type Send } from "./shared";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const HOUSE_ACTIONS: ActionType[] = ["defect", "sway", "pilfer"];
-const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "consult", "question"];
+const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "question", "denounce", "consult"];
 
 /** One short line on what the action does. The cost, if any, is shown separately. */
 function actionEffect(a: ActionType, view: GameView, me: PublicPlayer): string {
@@ -34,8 +34,94 @@ function actionEffect(a: ActionType, view: GameView, me: PublicPlayer): string {
     case "consult":
       return "Draw 1, return 1";
     case "question":
-      return "See a card";
+      return "See a card · +1";
+    case "denounce":
+      return "Name their card";
   }
+}
+
+/**
+ * Denounce, last step: the target is chosen, now name the character. If I have seen one of their
+ * cards it is shown here, since that is the one name that cannot miss.
+ */
+function NamePicker({
+  view,
+  targetId,
+  send,
+  busy,
+  back,
+  cancel,
+}: {
+  view: GameView;
+  targetId: string;
+  send: Send;
+  busy: boolean;
+  back: () => void;
+  cancel: () => void;
+}) {
+  const name = playerName(view, targetId);
+  const seen = (view.you?.known ?? []).filter((k) => k.playerId === targetId).map((k) => k.role);
+  const cost = ACTIONS.denounce.cost;
+  return (
+    <div key="naming" className="prompt prompt-naming" style={roleStyle("confessor")}>
+      <p className="prompt-eyebrow">Denounce · pay {cost}</p>
+      <h3 className="prompt-title">
+        Denounce <span className="pname">{name}</span> as a...
+      </h3>
+      {seen.length > 0 && (
+        <p className="naming-known">
+          <EyeGlyph />
+          You saw: {seen.map((r, i) => (
+            <strong key={i} style={roleStyle(r)}>
+              {i > 0 ? " and " : ""}
+              {ROLES[r].name}
+            </strong>
+          ))}
+        </p>
+      )}
+      <div className="naming-grid">
+        {ALL_ROLES.map((r) => (
+          <button
+            key={r}
+            className={`btn role naming-btn${seen.includes(r) ? " is-seen" : ""}`}
+            style={roleStyle(r)}
+            disabled={busy}
+            onClick={() => send({ type: "action", action: "denounce", targetId, role: r })}
+            aria-label={`Denounce ${name} as a ${ROLES[r].name}${seen.includes(r) ? " (you saw it)" : ""}`}
+          >
+            <RoleAvatar role={r} size={40} />
+            <span className="naming-label">{ROLES[r].name}</span>
+            {seen.includes(r) && (
+              <span className="naming-seen" aria-hidden="true">
+                <EyeGlyph />
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      <p className="naming-rule">
+        If they hold it, they lose it. If not, your {cost} coins are lost and everyone learns they hold none.
+      </p>
+      <div className="naming-actions">
+        <button className="btn ghost" onClick={back}>
+          Other target
+        </button>
+        <button className="btn ghost" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** An open eye: a card you have seen. */
+export function EyeGlyph({ className = "eye-glyph" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 14" className={className} aria-hidden="true">
+      <path d="M1 7c2.4-3.8 5.4-5.6 9-5.6S16.6 3.2 19 7c-2.4 3.8-5.4 5.6-9 5.6S3.4 10.8 1 7z" fill="currentColor" fillOpacity=".25" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="10" cy="7" r="2.6" fill="currentColor" />
+    </svg>
+  );
 }
 
 /** Simple inline icons for the actions that need no character. */
@@ -122,6 +208,8 @@ export function ActionPicker({
   busy,
   targeting,
   setTargeting,
+  naming,
+  setNaming,
 }: {
   view: GameView;
   me: PublicPlayer;
@@ -130,6 +218,9 @@ export function ActionPicker({
   /** The targeted action awaiting a target click on a seat, if any. Owned by Table. */
   targeting: ActionType | null;
   setTargeting: (a: ActionType | null) => void;
+  /** Denounce: the target chosen, waiting for a character to be named. Owned by Table. */
+  naming: string | null;
+  setNaming: (id: string | null) => void;
 }) {
   const allowed = view.you?.actions ?? [];
   const mustCoup = me.coins >= MUST_COUP_AT;
@@ -139,6 +230,21 @@ export function ActionPicker({
     if (ACTIONS[a].needsTarget) setTargeting(a);
     else send({ type: "action", action: a });
   };
+
+  if (targeting === "denounce" && naming)
+    return (
+      <NamePicker
+        view={view}
+        targetId={naming}
+        send={send}
+        busy={busy}
+        back={() => setNaming(null)}
+        cancel={() => {
+          setNaming(null);
+          setTargeting(null);
+        }}
+      />
+    );
 
   if (targeting) {
     const info = ACTIONS[targeting];
@@ -154,6 +260,7 @@ export function ActionPicker({
             <h3 className="prompt-title">
               {info.label}: choose a target
             </h3>
+            {targeting === "denounce" && <p className="target-next">Then name the character they hold.</p>}
             <p className="target-hint">
               <svg viewBox="0 0 16 16" className="nudge-up" aria-hidden="true">
                 <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

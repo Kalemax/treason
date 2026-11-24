@@ -1219,3 +1219,63 @@ button.seat {
     gap: 1rem;
   }
 }
+
+/* ---------- what you know of an opponent's hand ---------- */
+
+.seat-card {
+  position: relative;
+  display: block;
+}
+
+/* A card of theirs you have seen: an amber rim and the character's medallion with an eye.
+   Only your own view ever carries this. */
+.seat-card.is-known .pcard {
+  box-shadow: 0 0 0 2px #f2a65a, 0 0 10px rgba(242, 166, 90, 0.45);
+}
+
+.known-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px 1px 1px;
+  border-radius: 999px;
+  background: #f2a65a;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+  color: #2a1606;
+  pointer-events: auto;
+}
+
+.known-eye {
+  width: 11px;
+  height: 8px;
+  flex: none;
+}
+
+/* The card of theirs a Confessor is looking at right now (everyone sees which one). */
+.seat-card.is-examined .pcard {
+  transform: translateY(-5px);
+  box-shadow: 0 0 0 2px #f2a65a, 0 0 14px rgba(242, 166, 90, 0.6);
+  transition: transform 0.25s var(--ease-out);
+}
+
+@media (max-width: 640px) {
+  .known-mark {
+    bottom: 2px;
+    padding: 0 3px 0 0;
+  }
+
+  .known-mark .role-avatar {
+    width: 18px !important;
+    height: 18px !important;
+  }
+
+  .known-eye {
+    width: 9px;
+    height: 7px;
+  }
+}

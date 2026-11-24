@@ -10,17 +10,21 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 | Magnate | Tax: take 3 coins | Blocks Foreign Aid |
 | Shade | Assassinate: pay 3, target loses an influence | — |
 | Corsair | Steal: take 2 coins from a player | Blocks stealing |
-| Confessor | Consult: draw 1 from the Court, return 1. Question: a player shows you one card of their choice; leave it, or make them swap it with the Court | Blocks stealing |
+| Confessor | Question: look at one of a player's face-down cards, chosen at random; leave it, or make them swap it with the Court; then take 1 coin. Denounce: pay 5 and name a character; if the target holds it face down they lose it, if not the coins are lost and the whole table learns they hold none. Consult: draw 1 from the Court, return 1 | Blocks stealing |
 | Warden | — | Blocks assassination |
 
 General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
 
-### Rose & Thorn (this branch's rules variant)
+### Rose & Thorn: Confessor reworked (this branch's rules variant)
 
-- **Houses.** Every player sits with the Rose or the Thorn, in public, alternating around the table from whoever goes first. You may not Coup, Assassinate, Steal from or Question a player of your own house, nor block their Foreign Aid. Challenges are never restricted. When everyone still in the game shares one house it is a free-for-all and nothing is restricted.
+- **Houses.** Every player sits with the Rose or the Thorn, in public, alternating around the table from whoever goes first. You may not Coup, Assassinate, Steal from, Question or Denounce a player of your own house, nor block their Foreign Aid. Challenges are never restricted. When everyone still in the game shares one house it is a free-for-all and nothing is restricted.
 - **Defect** (pay 1): change your own house. **Sway** (pay 2): change any other player's house. Neither is a claim; neither can be challenged or blocked. The coins go into the **Alms box**.
 - **Pilfer**: take every coin in the Alms box, claiming you hold no Magnate. Anyone may challenge: holding a Magnate, you lose a card and the coins stay; holding none, you show your hand, shuffle it into the Court, draw fresh cards, the challenger loses a card and you take the coins.
-- The **Confessor** replaces the Envoy (the Envoy's art stays in the repo, unused).
+- The **Confessor**, Keeper of Secrets, replaces the Envoy (the Envoy's art stays in the repo, unused). It blocks stealing and has three actions:
+  - **Question** (free): the game picks one of the target's face-down cards at random and only you see it. The table sees which card it was. Leave it with them (you remember it until it changes), or make them swap it with the Court. Either way you then take 1 coin. A Question caught as a bluff pays nothing.
+  - **Denounce** (pay 5): name any character of the Court. If the target holds it face down they lose that card, face up. If not, nothing happens to them, your coins are gone, and the table now knows they held none of it. It can be challenged like any claim (a caught bluff costs a card and refunds the 5) but never blocked. If the target challenges and loses, the card they give up for the challenge may not be the one named, while they hold another: the Denounce still goes ahead after it.
+  - **Consult**: draw 1 from the Court, return 1.
+- What you saw by Questioning is your private note: the table marks that card for you alone until it is swapped, consulted away, replaced after proving a claim, redrawn after a Pilfer, or lost.
 
 ## Bots
 

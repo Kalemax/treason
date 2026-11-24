@@ -1227,17 +1227,9 @@
   color: #ffb3a8;
 }
 
-/* Five character tiles: three across, then two, centred. */
+/* Six character tiles: three across, two rows (the Confessor's three sit together below). */
 .character-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-.character-grid > .btn.action {
-  grid-column: span 2;
-}
-
-.character-grid > .btn.action:nth-child(4) {
-  grid-column: 2 / span 2;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .target-protected {
@@ -1330,20 +1322,148 @@
   }
 }
 
+.examine-pay {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.2rem !important;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gold-2);
+}
+
+/* ---------- Denounce: name the character ---------- */
+
+.target-next {
+  margin-top: 0.15rem !important;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.named-role {
+  color: var(--role-accent);
+  font-weight: 800;
+}
+
+.prompt-naming {
+  --prompt-glow: var(--role-accent);
+  gap: 0.6rem;
+}
+
+.prompt-naming .prompt-title .pname {
+  color: var(--gold-2);
+}
+
+.naming-known {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  color: #2a1606;
+  background: #f2a65a;
+}
+
+.naming-known strong {
+  color: #2a1606;
+}
+
+.eye-glyph {
+  width: 1.1em;
+  height: 0.8em;
+  flex: none;
+}
+
+.naming-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.naming-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.55rem 0.2rem 0.45rem;
+  min-width: 0;
+}
+
+.naming-btn .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent);
+}
+
+.naming-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.naming-btn.is-seen {
+  outline: 2px solid #f2a65a;
+  outline-offset: 2px;
+}
+
+.naming-seen {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  color: #2a1606;
+  background: #f2a65a;
+}
+
+.naming-seen .eye-glyph {
+  width: 0.8rem;
+  height: 0.6rem;
+}
+
+.naming-rule {
+  max-width: 34rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+.naming-actions {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: center;
+}
+
 @container prompt (max-width: 520px) {
   .character-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .character-grid > .btn.action,
-  .character-grid > .btn.action:nth-child(4) {
-    grid-column: auto;
+  .naming-grid {
+    gap: 0.3rem;
   }
 
-  /* The odd one out spans the row so the grid has no hole. */
-  .character-grid > .btn.action:last-child {
-    grid-column: 1 / -1;
-    justify-content: center;
+  .naming-btn {
+    padding: 0.45rem 0 0.35rem;
+  }
+
+  .naming-btn .role-avatar {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .naming-label {
+    font-size: 0.6rem;
+    letter-spacing: -0.01em;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .examine-body {

@@ -10,12 +10,13 @@ export interface Variant {
 }
 
 export const VARIANT: Variant = {
-  id: "expansion-pack",
-  name: "Rose & Thorn",
+  id: "confessor-rework",
+  name: "Rose & Thorn: Confessor reworked",
   rules: [
-    "Everyone sits with the Rose or the Thorn, in the open. You may not Coup, Assassinate, Steal from, Question or block your own house, unless everyone left is in one house.",
+    "Everyone sits with the Rose or the Thorn, in the open. You may not Coup, Assassinate, Steal from, Question, Denounce or block your own house, unless everyone left is in one house.",
     "Defect (pay 1) changes your own house; Sway (pay 2) changes another player's. Neither can be challenged or blocked.",
     "Those coins go into the Alms box. Pilfer takes the whole box and claims you hold no Magnate: anyone may challenge.",
-    "The Confessor replaces the Envoy: Consult (draw 1, return 1), Question (see one card of a player and maybe make them swap it), and blocks stealing.",
+    "The Confessor replaces the Envoy and blocks stealing. Question: see one of a player's cards, drawn at random, maybe make them swap it, and take 1 coin.",
+    "Denounce (Confessor, pay 5): name a character. If the target holds it they lose it; if not, the coins are lost and the table learns they hold none. Consult: draw 1, return 1.",
   ],
 };

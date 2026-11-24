@@ -1,5 +1,5 @@
-// What a single player is allowed to see. Hidden cards, the Court deck and what anyone has
-// privately seen (botNotes) never leave the server.
+// What a single player is allowed to see. Hidden cards and the Court deck never leave the server;
+// what a player has privately seen (their notes) goes to that player alone.
 import {
   availableActions,
   blockOptions,
@@ -8,6 +8,7 @@ import {
   houseOf,
   isAlive,
   legalTargets,
+  notesOn,
   type Flash,
   type Game,
   type LogEntry,
@@ -61,7 +62,15 @@ export interface GameView {
     blockOptions: Role[];
     /** For each targeted action you may take: the players you may aim it at. */
     targets?: Partial<Record<ActionType, string[]>>;
+    /** Face-down cards of other players you have seen (by Questioning them) and that are unchanged. */
+    known?: KnownCard[];
   } | null;
+}
+
+export interface KnownCard {
+  playerId: string;
+  cardIndex: number;
+  role: Role;
 }
 
 export function viewFor(g: Game, playerId: string | null): GameView {
@@ -81,6 +90,10 @@ export function viewFor(g: Game, playerId: string | null): GameView {
   const actions = me ? availableActions(g, me) : [];
   const targets: Partial<Record<ActionType, string[]>> = {};
   if (me) for (const a of actions) if (ACTIONS[a].needsTarget) targets[a] = legalTargets(g, me, a).map((p) => p.id);
+  const known: KnownCard[] = [];
+  if (me && !ended)
+    for (const p of g.players)
+      if (p.id !== me.id) for (const n of notesOn(g, me.id, p.id)) known.push({ playerId: p.id, cardIndex: n.cardIndex, role: n.role });
   return {
     code: g.code,
     version: g.version,
@@ -113,6 +126,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
           canChallenge: canChallenge(g, me),
           blockOptions: blockOptions(g, me),
           targets,
+          known,
         }
       : null,
   };

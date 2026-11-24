@@ -77,9 +77,8 @@ export function legacyMove(g: Game, bot: Player): Move {
       for (const c of ranked) if (keep.length < ph.keepCount && !keep.includes(c.i)) keep.push(c.i);
       return { type: "exchange", keep };
     }
-    case "showCard":
     case "examine":
-      // Predates the Confessor: shows the first card, never forces a swap.
+      // Predates the Confessor: never forces a swap.
       return fallbackMove(g, bot);
   }
   return { type: "pass" };

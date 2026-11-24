@@ -36,8 +36,19 @@ const CHARACTERS: Entry[] = [
   { role: "magnate", action: "Tax", effect: "Take 3 coins", blocks: "Foreign Aid" },
   { role: "shade", action: "Assassinate", cost: "Pay 3", effect: "Target loses an influence", blockedBy: "Warden" },
   { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Confessor" },
-  { role: "confessor", action: "Consult", effect: "Draw 1 from the Court, return 1", blocks: "stealing" },
-  { role: "confessor", action: "Question", effect: "See one card of a player; leave it, or make them swap it" },
+  {
+    role: "confessor",
+    action: "Question",
+    effect: "See one of a player's cards, drawn at random; leave it, or make them swap it. Then take 1 coin",
+    blocks: "stealing",
+  },
+  {
+    role: "confessor",
+    action: "Denounce",
+    cost: "Pay 5",
+    effect: "Name a character. If the target holds it, they lose it. If not, the coins are lost and everyone learns they hold none",
+  },
+  { role: "confessor", action: "Consult", effect: "Draw 1 from the Court, return 1" },
   { role: "warden", action: "No action", blocks: "assassination" },
 ];
 
@@ -106,8 +117,8 @@ export function ReferenceChart() {
       </ul>
       <h3 className="ref-group">The houses</h3>
       <p className="ref-houses-rule">
-        <HouseGlyph house="rose" size={14} /> <HouseGlyph house="thorn" size={14} /> Coup, Assassinate, Steal, Question and blocking
-        Foreign Aid may only be aimed at the other house, unless everyone left is in one house.
+        <HouseGlyph house="rose" size={14} /> <HouseGlyph house="thorn" size={14} /> Coup, Assassinate, Steal, Question, Denounce and
+        blocking Foreign Aid may only be aimed at the other house, unless everyone left is in one house.
       </p>
       <ul className="ref-list">
         {HOUSE_ACTIONS.map((e) => (
