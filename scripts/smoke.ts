@@ -32,8 +32,9 @@ function myMove(v: GameView): Move | null {
     case "action": {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
       const action = any(v.you.actions);
-      const foes = v.players.filter((p) => p.alive && p.id !== me.id);
-      return { type: "action", action, targetId: any(foes).id };
+      // Only players the house rule allows (the server would refuse the rest).
+      const legal = v.you.targets?.[action];
+      return { type: "action", action, ...(legal?.length ? { targetId: any(legal) } : {}) };
     }
     case "respondAction":
     case "respondBlock": {
@@ -52,6 +53,12 @@ function myMove(v: GameView): Move | null {
       return ph.playerId === me.id ? { type: "reveal", cardIndex: firstLive } : null;
     case "exchange":
       return ph.act.actorId === me.id ? { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) } : null;
+    case "showCard":
+      return ph.act.targetId === me.id ? { type: "show", cardIndex: any(me.cards.map((c, i) => (c.revealed ? -1 : i)).filter((i) => i >= 0)) } : null;
+    case "examine":
+      if (ph.act.actorId !== me.id) return null;
+      if (!ph.role) throw new Error("examining without seeing the card");
+      return { type: "examine", swap: Math.random() < 0.5 };
     default:
       return null;
   }
@@ -67,9 +74,13 @@ async function main() {
   const deadline = Date.now() + 15 * 60_000;
   let moves = 0;
   let lastLog = 0;
+  const seen = new Set<string>();
   while (v.phase.type !== "ended") {
     if (Date.now() > deadline) throw new Error(`timed out in phase ${v.phase.type}`);
     for (const e of v.log) if (e.id > lastLog) (console.log(`  ${e.text}`), (lastLog = e.id));
+    // The card a Confessor sees must never reach anyone else.
+    if (v.phase.type === "examine" && v.phase.act.actorId !== v.youId && v.phase.role) throw new Error("examined card leaked");
+    seen.add(v.phase.type);
     const move = myMove(v);
     if (move) {
       v = await act(move);
@@ -83,6 +94,7 @@ async function main() {
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
   console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
+  console.log(`phases seen: ${[...seen].sort().join(", ")}; houses: ${v.players.map((p) => `${p.name}=${p.house}`).join(", ")}`);
 }
 
 main().catch((e) => {

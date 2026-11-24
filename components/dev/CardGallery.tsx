@@ -121,7 +121,7 @@ export function CardGallery() {
         <div className="g-row g-felt">
           <PlayingCard role="magnate" size="lg" onPick={() => {}} />
           <PlayingCard role="corsair" size="lg" onPick={() => {}} selected />
-          <PlayingCard role="envoy" size="lg" lost />
+          <PlayingCard role="confessor" size="lg" lost />
           <PlayingCard role="warden" size="md" onPick={() => {}} />
           <PlayingCard role="shade" size="md" onPick={() => {}} selected />
           <div className="g-w" style={{ width: 150 }}>

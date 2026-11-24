@@ -1,13 +1,16 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { VARIANT } from "@/lib/variant";
+import { HouseGlyph } from "./Houses";
 
 interface Entry {
   role?: Role;
   /** Short badge shown in the medallion for general actions. */
   badge?: string;
+  /** A glyph instead of a badge. */
+  icon?: ReactNode;
   action: string;
   cost?: string;
   effect?: string;
@@ -23,11 +26,18 @@ const GENERAL: Entry[] = [
   { badge: "7", action: "Coup", cost: "Pay 7", effect: "Target loses an influence" },
 ];
 
+const HOUSE_ACTIONS: Entry[] = [
+  { icon: <HouseGlyph house="rose" size={22} />, action: "Defect", cost: "Pay 1 to Alms", effect: "Change your own house" },
+  { icon: <HouseGlyph house="thorn" size={22} />, action: "Sway", cost: "Pay 2 to Alms", effect: "Change any other player's house" },
+  { badge: "Alms", action: "Pilfer", effect: "Take the Alms box. Claims you hold no Magnate: can be challenged" },
+];
+
 const CHARACTERS: Entry[] = [
   { role: "magnate", action: "Tax", effect: "Take 3 coins", blocks: "Foreign Aid" },
   { role: "shade", action: "Assassinate", cost: "Pay 3", effect: "Target loses an influence", blockedBy: "Warden" },
-  { role: "envoy", action: "Exchange", effect: "Swap cards with the deck", blocks: "stealing" },
-  { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Envoy" },
+  { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Confessor" },
+  { role: "confessor", action: "Consult", effect: "Draw 1 from the Court, return 1", blocks: "stealing" },
+  { role: "confessor", action: "Question", effect: "See one card of a player; leave it, or make them swap it" },
   { role: "warden", action: "No action", blocks: "assassination" },
 ];
 
@@ -39,7 +49,7 @@ function Row({ e }: { e: Entry }) {
   return (
     <li className={`ref-row${info ? " is-role" : ""}${e.role === "warden" ? " no-action" : ""}`} style={style}>
       <span className="ref-medal" aria-hidden={!!e.role}>
-        {e.role ? <RoleAvatar role={e.role} size={36} /> : <b>{e.badge}</b>}
+        {e.role ? <RoleAvatar role={e.role} size={36} /> : (e.icon ?? <b className={e.badge && e.badge.length > 2 ? "small" : undefined}>{e.badge}</b>)}
       </span>
       <div className="ref-body">
         <div className="ref-head">
@@ -91,6 +101,16 @@ export function ReferenceChart() {
       <h3 className="ref-group">Anyone may</h3>
       <ul className="ref-list">
         {GENERAL.map((e) => (
+          <Row key={e.action} e={e} />
+        ))}
+      </ul>
+      <h3 className="ref-group">The houses</h3>
+      <p className="ref-houses-rule">
+        <HouseGlyph house="rose" size={14} /> <HouseGlyph house="thorn" size={14} /> Coup, Assassinate, Steal, Question and blocking
+        Foreign Aid may only be aimed at the other house, unless everyone left is in one house.
+      </p>
+      <ul className="ref-list">
+        {HOUSE_ACTIONS.map((e) => (
           <Row key={e.action} e={e} />
         ))}
       </ul>

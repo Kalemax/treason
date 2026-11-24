@@ -1,6 +1,7 @@
 "use client";
 import type { CSSProperties, ReactNode } from "react";
-import { ALL_ROLES, ROLES } from "@/lib/roles";
+import { ALL_ROLES, HOUSES, ROLES, type House } from "@/lib/roles";
+import { HouseGlyph } from "../Houses";
 import type { Sfx } from "@/lib/sfx";
 
 /** What kind of event a log line describes: picks the icon and the sound. */
@@ -15,6 +16,8 @@ export type HeraldKind =
   | "reveal"
   | "blade"
   | "exchange"
+  | "house"
+  | "question"
   | "start"
   | "info";
 
@@ -28,14 +31,16 @@ export interface HeraldEntry {
 export function classify(text: string): HeraldKind {
   if (/ wins!$/.test(text)) return "win";
   if (/has been exiled/.test(text)) return "exile";
-  if (/loses influence|cannot prove/.test(text)) return "lost";
-  if (/reveals .* wins the challenge/.test(text)) return "reveal";
+  if (/loses influence|cannot prove|loses the challenge/.test(text)) return "lost";
+  if (/(reveals|shows) .* wins the challenge/.test(text)) return "reveal";
   if (/ challenges /.test(text)) return "challenge";
   if (/ blocks |block stands|block fails/.test(text)) return "block";
-  if (/\(\+\d\)|steals \d/.test(text)) return "gain";
-  if (/Foreign Aid|Tax|steal from/.test(text)) return "coins";
+  if (/\(\+\d+\)|steals \d/.test(text)) return "gain";
+  if (/defect|sway|now stands with|With the Rose|houses are divided|No house protects/.test(text)) return "house";
+  if (/question|shows a card|swap that card|hands the card back/.test(text)) return "question";
+  if (/Foreign Aid|Tax|steal from|Alms box/.test(text)) return "coins";
   if (/assassinate|Coup/.test(text)) return "blade";
-  if (/exchange/i.test(text)) return "exchange";
+  if (/exchange|consult/i.test(text)) return "exchange";
   if (/game begins/.test(text)) return "start";
   return "info";
 }
@@ -49,10 +54,13 @@ export const KIND_SOUND: Partial<Record<HeraldKind, Sfx>> = {
   exile: "exile",
   blade: "slash",
   exchange: "flip",
+  house: "flip",
+  question: "flip",
   start: "flip",
 };
 
 const ROLE_BY_NAME = new Map(ALL_ROLES.map((r) => [ROLES[r].name, r]));
+const HOUSE_BY_NAME = new Map((Object.keys(HOUSES) as House[]).map((h) => [HOUSES[h].name, h]));
 
 function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -60,7 +68,7 @@ function escapeRe(s: string) {
 
 /** Splits a log line into text, tinted character names and emphasised player names. */
 export function richText(text: string, playerNames: string[]): ReactNode[] {
-  const roleNames = ALL_ROLES.map((r) => ROLES[r].name);
+  const roleNames = [...ALL_ROLES.map((r) => ROLES[r].name), ...HOUSE_BY_NAME.keys()];
   const names = [...new Set(playerNames.filter(Boolean))].sort((a, b) => b.length - a.length);
   const all = [...roleNames, ...names].map(escapeRe);
   if (!all.length) return [text];
@@ -73,7 +81,14 @@ export function richText(text: string, playerNames: string[]): ReactNode[] {
     if (i > last) out.push(text.slice(last, i));
     const word = m[0];
     const role = ROLE_BY_NAME.get(word);
-    if (role) {
+    const house = HOUSE_BY_NAME.get(word);
+    if (house) {
+      out.push(
+        <span key={k++} className="herald-role herald-house" style={{ ["--role-accent"]: HOUSES[house].color } as CSSProperties}>
+          {word}
+        </span>,
+      );
+    } else if (role) {
       out.push(
         <span key={k++} className="herald-role" style={{ ["--role-accent"]: ROLES[role].accent } as CSSProperties}>
           {word}
@@ -166,6 +181,26 @@ export function HeraldIcon({ kind }: { kind: HeraldKind }) {
           <rect x="3.5" y="5" width="9" height="13" rx="1.3" fill="currentColor" fillOpacity=".2" transform="rotate(-10 8 11.5)" />
           <rect x="11.5" y="5" width="9" height="13" rx="1.3" fill="currentColor" fillOpacity=".2" transform="rotate(10 16 11.5)" />
           <path d="M9 21.5h6m-2-2l2 2-2 2" />
+        </svg>
+      );
+    case "house":
+      return (
+        <svg {...common}>
+          <g transform="translate(0 0) scale(0.62)">
+            <HouseGlyph house="rose" size={24} />
+          </g>
+          <g transform="translate(9 9) scale(0.62)">
+            <HouseGlyph house="thorn" size={24} />
+          </g>
+        </svg>
+      );
+    case "question":
+      // A keyhole: someone is being looked into.
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+          <rect x="5" y="3" width="14" height="18" rx="2" fill="currentColor" fillOpacity=".2" />
+          <circle cx="12" cy="10" r="2.6" fill="currentColor" />
+          <path d="M10.8 12h2.4l1 5h-4.4z" fill="currentColor" />
         </svg>
       );
     case "start":

@@ -626,3 +626,23 @@
     transition: none;
   }
 }
+
+/* A clean Pilfer shows the whole hand: two cards side by side, flipping a beat apart. */
+.flip-row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.6rem, 3vw, 1.4rem);
+}
+
+.flip-row.is-pair .flip-card {
+  width: min(190px, 40vw, 30vh);
+  margin: 0;
+}
+
+.flip-row .flip-inner {
+  animation-delay: calc(0.4s + var(--flip-delay, 0s));
+}
+
+.herald-house {
+  font-weight: 800;
+}

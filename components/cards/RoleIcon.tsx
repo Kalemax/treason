@@ -44,18 +44,30 @@ export function Emblem({ role, accent, color }: { role: Role; accent: string; co
           <path d="M150 152 L142 140 L130 150" strokeWidth="7" strokeLinejoin="round" />
         </g>
       );
-    case "envoy":
+    case "confessor":
+      // A lit candle seen through the lattice of a confessional window.
       return (
         <g>
-          <rect x="66" y="78" width="68" height="100" fill="#efe3c2" stroke="#8a7a4e" strokeWidth="2" />
-          <ellipse cx="100" cy="78" rx="38" ry="8" fill="#e2d2a6" stroke="#8a7a4e" strokeWidth="2" />
-          <ellipse cx="100" cy="178" rx="38" ry="8" fill="#e2d2a6" stroke="#8a7a4e" strokeWidth="2" />
-          {[98, 110, 122, 134, 146].map((y) => (
-            <line key={y} x1="76" y1={y} x2={y === 146 ? 106 : 124} y2={y} stroke="#8a7a4e" strokeWidth="2.5" strokeLinecap="round" />
-          ))}
-          <path d="M112 160 L106 196 L116 188 L124 198 L124 160 Z" fill={accent} />
-          <circle cx="118" cy="160" r="12" fill="#b0302a" stroke="#7a1d18" strokeWidth="2" />
-          <circle cx="118" cy="160" r="5" fill="none" stroke="#e8a59f" strokeWidth="1.5" />
+          <clipPath id="confessor-arch">
+            <path d="M60 194 V114 A40 40 0 0 1 140 114 V194 Z" />
+          </clipPath>
+          <path d="M60 194 V114 A40 40 0 0 1 140 114 V194 Z" fill="#1c1108" />
+          <circle cx="100" cy="116" r="38" fill={accent} opacity="0.28" />
+          <circle cx="100" cy="112" r="20" fill={accent} opacity="0.35" />
+          <rect x="91" y="124" width="18" height="56" rx="3" fill="#efe3c2" stroke="#8a7a4e" strokeWidth="1.5" />
+          <path d="M100 86 C111 101 109 116 100 120 C91 116 89 101 100 86 Z" fill={accent} />
+          <path d="M100 99 C104 106 103.5 113 100 115 C96.5 113 96 106 100 99 Z" fill="#fff4d0" />
+          <rect x="82" y="178" width="36" height="6" rx="2" fill="#8a6418" />
+          <g clipPath="url(#confessor-arch)" stroke={color} strokeWidth="4.5" opacity="0.9">
+            {[-60, -30, 0, 30, 60, 90].map((o) => (
+              <line key={`a${o}`} x1={40 + o} y1="200" x2={160 + o} y2="80" />
+            ))}
+            {[-60, -30, 0, 30, 60, 90].map((o) => (
+              <line key={`b${o}`} x1={160 - o} y1="200" x2={40 - o} y2="80" />
+            ))}
+          </g>
+          <path d="M60 194 V114 A40 40 0 0 1 140 114 V194 Z" fill="none" stroke={accent} strokeWidth="4" />
+          <rect x="54" y="192" width="92" height="8" rx="2" fill={accent} />
         </g>
       );
     case "warden":

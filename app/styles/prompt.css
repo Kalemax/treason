@@ -1209,3 +1209,148 @@
     text-overflow: clip;
   }
 }
+
+/* =====================================================================
+   ROSE & THORN — house tiles, Pilfer, Question.
+   ===================================================================== */
+
+/* House tiles: the same brass-and-velvet family as the general tiles, edged in the two
+   house colours so the row reads as its own group. */
+.btn.action.general.house:not(.unavailable) {
+  background:
+    radial-gradient(80% 120% at 0% 50%, color-mix(in srgb, #e6739f 14%, transparent), transparent 60%),
+    radial-gradient(80% 120% at 100% 50%, color-mix(in srgb, #a9c46c 12%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--panel-3), var(--panel-2));
+}
+
+.action-claim.denies {
+  color: #ffb3a8;
+}
+
+/* Five character tiles: three across, then two, centred. */
+.character-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.character-grid > .btn.action {
+  grid-column: span 2;
+}
+
+.character-grid > .btn.action:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+.target-protected {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.15rem !important;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+/* "No Magnate": the character's medallion, struck through. */
+.claim-medal.denied {
+  position: relative;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.denied-slash {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.prompt-claim.is-denial {
+  --prompt-glow: #f2a65a;
+}
+
+/* Questioned: pick a card to show. Examining: the card, and two choices. */
+.prompt-question {
+  --prompt-glow: var(--role-accent);
+}
+
+.prompt-question.is-me {
+  --prompt-glow: var(--danger);
+}
+
+.question-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.question-head .role-avatar {
+  box-shadow: 0 0 0 2px var(--role-accent), 0 0 16px color-mix(in srgb, var(--role-accent) 45%, transparent);
+}
+
+.prompt-examine {
+  --prompt-glow: var(--role-accent);
+}
+
+.examine-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  width: 100%;
+}
+
+.examine-card {
+  flex: none;
+  --card-md: 84px;
+  transform: rotate(-3deg);
+  animation: claim-deal 0.5s var(--ease-spring);
+}
+
+.examine-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.respond-btn.swap {
+  min-width: 9rem;
+}
+
+.prompt-examine-other .shuffle > .pcard:last-child {
+  animation: examine-peek 2.2s ease-in-out infinite;
+}
+
+@keyframes examine-peek {
+  50% {
+    transform: translateX(-6px) rotate(-10deg) translateY(-3px);
+  }
+}
+
+@container prompt (max-width: 520px) {
+  .character-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .character-grid > .btn.action,
+  .character-grid > .btn.action:nth-child(4) {
+    grid-column: auto;
+  }
+
+  /* The odd one out spans the row so the grid has no hole. */
+  .character-grid > .btn.action:last-child {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+
+  .examine-body {
+    gap: 0.75rem;
+  }
+
+  .examine-card {
+    --card-md: 70px;
+  }
+}

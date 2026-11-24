@@ -57,7 +57,7 @@ export const ROLES: Record<Role, RoleInfo> = {
   confessor: {
     name: "Confessor",
     epithet: "Keeper of Secrets",
-    action: "Consult: draw 1 from the Court, return 1. Question: see one card of a player, and may make them swap it.",
+    action: "Consult: swap 1 with the Court. Question: see a rival's card.",
     block: "Blocks stealing.",
     color: "#4a2f14",
     accent: "#f2a65a",

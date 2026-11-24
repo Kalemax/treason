@@ -19,6 +19,9 @@ export default function DevIndex() {
         <li>
           <Link href="/dev/table?s=theirTurn&flash=1">Challenge reveal overlay</Link>
         </li>
+        <li>
+          <Link href="/dev/table?s=pilferClean&flash=1">Pilfer challenged and clean: whole hand shown</Link>
+        </li>
       </ul>
       <h3>Lobby states</h3>
       <ul>

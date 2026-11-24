@@ -36,7 +36,7 @@ export function DevTable({ state, flash, bare }: { state: string; flash: boolean
     <main className="game">
       <TopBar view={view} inGame />
       <GameEffects view={view} />
-      {showFlash && <FlashReveal flash={DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
+      {showFlash && <FlashReveal flash={view.flash ?? DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
       <Table view={view} me={me} send={send} busy={false} />
       {!bare && <DevNav base="/dev/table" keys={TABLE_FIXTURES} current={state} last={last} />}
     </main>

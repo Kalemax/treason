@@ -2,8 +2,9 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
-import type { ActionType } from "@/lib/roles";
+import { ACTIONS, HOUSES, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { AlmsBox, HouseChip, HouseGlyph } from "./Houses";
 import { PlayerSeat, SEAT_ROLE_LABEL, SeatAvatar, seatRoles } from "./PlayerSeat";
 import { Prompt } from "./Prompt";
 import { ReferencePanel } from "./ReferenceChart";
@@ -40,9 +41,14 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
   const others = view.players.filter((p) => p.id !== view.youId);
   const phase = view.phase;
   const awaiting = "awaiting" in phase ? phase.awaiting : [];
+  const showing = phase.type === "showCard" && phase.act.targetId === view.youId;
   const pickingCard =
     (phase.type === "loseInfluence" && phase.playerId === view.youId) ||
-    (phase.type === "challengeDefense" && phase.defenderId === view.youId);
+    (phase.type === "challengeDefense" && phase.defenderId === view.youId) ||
+    showing;
+  // The card of mine a Confessor is looking at right now, if any.
+  const examinedIndex = phase.type === "examine" && phase.act.targetId === view.youId ? phase.cardIndex : -1;
+  const legal = new Set(targeting ? (view.you?.targets?.[targeting] ?? []) : []);
 
   // Drop a half-chosen target if the game moves on.
   const myTurnToAct = phase.type === "action" && view.currentPlayerId === view.youId;
@@ -78,7 +84,8 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
   let myBanner: string | null = null;
   if (me) {
     if (!me.alive) myBanner = ended ? "Exiled" : "Exiled · you are watching";
-    else if (pickingCard) myBanner = phase.type === "challengeDefense" ? "Reveal a card" : "Choose a card to lose";
+    else if (showing) myBanner = "Show a card";
+    else if (pickingCard) myBanner = phase.type === "challengeDefense" ? (phase.inverted ? "Choose a card to lose" : "Reveal a card") : "Choose a card to lose";
     else if (myTurn) myBanner = targeting ? "Choose a target" : "Your turn";
     else if (myWaiting) myBanner = myRole === "targeted" ? "Targeted · your move" : "Your move";
     else if (myRole) myBanner = SEAT_ROLE_LABEL[myRole];
@@ -87,7 +94,13 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
   return (
     <div className={`table-layout${targeting ? " is-targeting" : ""}`}>
       <div className="table-rail">
-        <div className="felt">
+        <div className={`felt${view.freeForAll && !ended ? " free-for-all" : ""}`}>
+          {view.freeForAll && !ended && (
+            <p className="ffa-note" title="Everyone left is in one house, so no one is protected by it">
+              <HouseGlyph house={view.players.find((p) => p.alive && p.house)?.house ?? "rose"} size={13} />
+              Free-for-all: one house, no protection
+            </p>
+          )}
           <section
             className={`opponents${targeting ? " targeting" : ""}`}
             data-count={others.length}
@@ -100,17 +113,21 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                 isTurn={p.id === turnId}
                 waiting={awaiting.includes(p.id)}
                 isHost={p.id === view.hostId}
-                targetable={!!targeting && p.alive && !busy}
+                targetable={!!targeting && legal.has(p.id) && !busy}
                 onPick={() => chooseTarget(p.id)}
                 index={i}
                 role={roles[p.id]}
                 dimmed={!!targeting && !p.alive}
+                shielded={!!targeting && p.alive && !legal.has(p.id) && !!ACTIONS[targeting].hostile}
               />
             ))}
           </section>
 
           <section className="center">
-            <CourtDeck count={view.deckCount} />
+            <div className="center-piles">
+              <CourtDeck count={view.deckCount} />
+              <AlmsBox count={view.alms} />
+            </div>
             <div className="center-stack">
               {/* GameEffects portals "what just happened" announcements into this slot. Keep the id. */}
               <div id="table-herald" className="table-herald" />
@@ -129,6 +146,11 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                   </h3>
                   <div className="my-sub">
                     <span className="my-you">You</span>
+                    {me.house && (
+                      <span className="my-house" style={{ color: HOUSES[me.house].color }}>
+                        <HouseChip house={me.house} />
+                      </span>
+                    )}
                     {me.id === view.hostId && <span className="badge">host</span>}
                   </div>
                 </div>
@@ -138,14 +160,23 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
               </div>
               <div className="my-cards">
                 {me.cards.map((c, i) => (
-                  <div key={i} className={`hand-slot${c.revealed ? " is-lost" : ""}`} style={{ "--slot": i - (me.cards.length - 1) / 2 } as CSSProperties}>
+                  <div
+                    key={i}
+                    className={`hand-slot${c.revealed ? " is-lost" : ""}${i === examinedIndex ? " is-examined" : ""}`}
+                    style={{ "--slot": i - (me.cards.length - 1) / 2 } as CSSProperties}
+                  >
                     <PlayingCard
                       role={c.role}
                       size="lg"
                       lost={c.revealed}
-                      onPick={pickingCard && !c.revealed ? () => send({ type: "reveal", cardIndex: i }) : undefined}
+                      onPick={
+                        pickingCard && !c.revealed
+                          ? () => send(showing ? { type: "show", cardIndex: i } : { type: "reveal", cardIndex: i })
+                          : undefined
+                      }
                       disabled={busy}
                     />
+                    {i === examinedIndex && <span className="examined-tag">Being examined</span>}
                   </div>
                 ))}
               </div>

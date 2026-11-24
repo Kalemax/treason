@@ -1,15 +1,15 @@
 // Hand-written game views for the /dev preview pages (development only). They let every
 // screen and phase be seen without playing a real game into that state.
-import type { LogEntry } from "./engine";
-import type { Role } from "./roles";
+import type { Flash, LogEntry } from "./engine";
+import { ACTIONS, type ActionType, type House, type Role } from "./roles";
 import type { GameView, PublicCard, PublicPhase, PublicPlayer } from "./view";
 
 const up = (role: Role): PublicCard => ({ role, revealed: false });
 const down: PublicCard = { role: null, revealed: false };
 const lost = (role: Role): PublicCard => ({ role, revealed: true });
 
-function player(id: string, name: string, coins: number, cards: PublicCard[], isBot = false): PublicPlayer {
-  return { id, name, coins, cards, isBot, alive: cards.some((c) => !c.revealed) };
+function player(id: string, name: string, coins: number, cards: PublicCard[], isBot = false, house?: House): PublicPlayer {
+  return { id, name, coins, cards, isBot, alive: cards.some((c) => !c.revealed), ...(house ? { house } : {}) };
 }
 
 const ME = "me";
@@ -19,35 +19,53 @@ const CASSIUS = "p3";
 const ODETTE = "p4";
 const FENWICK = "p5";
 
+/** Houses alternate from Rowan (who went first): Rose, Thorn, Rose, ... */
 const six = (myCoins = 5, myCards: PublicCard[] = [up("magnate"), up("corsair")]): PublicPlayer[] => [
-  player(ME, "Rowan", myCoins, myCards),
-  player(ISOLDE, "Isolde", 3, [down, down]),
-  player(BRAM, "Bram", 7, [down, lost("shade")], true),
-  player(CASSIUS, "Cassius", 2, [down, down]),
-  player(ODETTE, "Odette", 0, [lost("warden"), lost("envoy")], true),
-  player(FENWICK, "Fenwick the Unready", 9, [down, down]),
+  player(ME, "Rowan", myCoins, myCards, false, "rose"),
+  player(ISOLDE, "Isolde", 3, [down, down], false, "thorn"),
+  player(BRAM, "Bram", 7, [down, lost("shade")], true, "rose"),
+  player(CASSIUS, "Cassius", 2, [down, down], false, "thorn"),
+  player(ODETTE, "Odette", 0, [lost("warden"), lost("confessor")], true, "rose"),
+  player(FENWICK, "Fenwick the Unready", 9, [down, down], false, "thorn"),
 ];
 
 const LOG: LogEntry[] = [
   { id: 1, text: "The game begins. Rowan goes first." },
-  { id: 2, text: "Rowan takes Income." },
-  { id: 3, text: "Isolde claims Magnate to take Tax." },
+  { id: 2, text: "With the Rose: Rowan, Bram, Odette. With the Thorn: Isolde, Cassius, Fenwick the Unready." },
+  { id: 3, text: "Isolde claims Magnate to collect Tax." },
   { id: 4, text: "Bram challenges Isolde's Magnate." },
   { id: 5, text: "Isolde reveals Magnate and wins the challenge." },
   { id: 6, text: "Bram loses influence: Shade is revealed." },
   { id: 7, text: "Isolde collects Tax (+3)." },
+  { id: 8, text: "Cassius pays 2 into the Alms box to sway Odette." },
 ];
 
-const ALL_ACTIONS = ["income", "foreignAid", "coup", "tax", "assassinate", "steal", "exchange"] as const;
+const ALL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup", "defect", "sway", "pilfer", "tax", "assassinate", "steal", "consult", "question"];
+const BUT = (...not: ActionType[]) => ALL_ACTIONS.filter((a) => !not.includes(a));
+
+/** The players I may aim each targeted action at, as the engine would work them out. */
+function targetsFor(players: PublicPlayer[], actions: ActionType[]): Partial<Record<ActionType, string[]>> {
+  const me = players.find((p) => p.id === ME);
+  const alive = players.filter((p) => p.alive);
+  const ffa = alive.every((p) => p.house === alive[0]?.house);
+  const out: Partial<Record<ActionType, string[]>> = {};
+  for (const a of actions) {
+    if (!ACTIONS[a].needsTarget || !me) continue;
+    out[a] = alive.filter((p) => p.id !== ME && (!ACTIONS[a].hostile || ffa || p.house !== me.house)).map((p) => p.id);
+  }
+  return out;
+}
 
 function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
-  return {
+  const v: GameView = {
     code: "DEMO",
     version: 42,
     youId: ME,
     hostId: ME,
     players: six(),
     deckCount: 3,
+    alms: 3,
+    freeForAll: false,
     currentPlayerId: ME,
     phase,
     log: LOG,
@@ -56,24 +74,42 @@ function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
     you: { actions: [], canChallenge: false, blockOptions: [] },
     ...over,
   };
+  if (v.you && !v.you.targets) v.you = { ...v.you, targets: targetsFor(v.players, v.you.actions) };
+  return v;
 }
+
+/** Everyone left with the Rose: a free-for-all. */
+const ffaPlayers = (): PublicPlayer[] => [
+  player(ME, "Rowan", 4, [up("shade"), up("warden")], false, "rose"),
+  player(ISOLDE, "Isolde", 3, [down, lost("corsair")], false, "rose"),
+  player(BRAM, "Bram", 6, [down, down], true, "rose"),
+  player(CASSIUS, "Cassius", 0, [lost("magnate"), lost("corsair")], false, "thorn"),
+];
+
+const CLEAN_FLASH: Flash = { id: 99, playerId: ISOLDE, role: "shade", roles: ["shade", "warden"], kind: "clean" };
+const PILFER_LOG: LogEntry[] = [
+  ...LOG,
+  { id: 9, text: "Isolde claims to hold no Magnate and reaches for the Alms box (3 coins)." },
+  { id: 10, text: "Rowan challenges Isolde's Pilfer: Isolde must hold no Magnate." },
+  { id: 11, text: "Isolde shows Shade and Warden: no Magnate. Isolde wins the challenge." },
+];
 
 /** Every in-game state worth looking at. Keys are used as ?s=<key> on /dev/table. */
 export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> = {
   myTurn: {
     label: "My turn (5 coins)",
-    view: view({ type: "action" }, { you: { actions: ALL_ACTIONS.filter((a) => a !== "coup"), canChallenge: false, blockOptions: [] } }),
+    view: view({ type: "action" }, { you: { actions: BUT("coup"), canChallenge: false, blockOptions: [] } }),
   },
   myTurnPoor: {
     label: "My turn (1 coin)",
     view: view(
       { type: "action" },
-      { players: six(1), you: { actions: ["income", "foreignAid", "tax", "steal", "exchange"], canChallenge: false, blockOptions: [] } },
+      { players: six(1), alms: 0, you: { actions: ["income", "foreignAid", "defect", "tax", "steal", "consult", "question"], canChallenge: false, blockOptions: [] } },
     ),
   },
   myTurnRich: {
     label: "My turn (8 coins, can Coup)",
-    view: view({ type: "action" }, { players: six(8), you: { actions: [...ALL_ACTIONS], canChallenge: false, blockOptions: [] } }),
+    view: view({ type: "action" }, { players: six(8), alms: 6, you: { actions: [...ALL_ACTIONS], canChallenge: false, blockOptions: [] } }),
   },
   mustCoup: {
     label: "My turn (10 coins, must Coup)",
@@ -87,7 +123,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     label: "Respond: I am being stolen from (challenge / block x2 / allow)",
     view: view(
       { type: "respondAction", act: { type: "steal", actorId: FENWICK, targetId: ME }, awaiting: [ME, ISOLDE, CASSIUS], challengeAllowed: true },
-      { currentPlayerId: FENWICK, you: { actions: [], canChallenge: true, blockOptions: ["corsair", "envoy"] } },
+      { currentPlayerId: FENWICK, you: { actions: [], canChallenge: true, blockOptions: ["corsair", "confessor"] } },
     ),
   },
   respondAssassinate: {
@@ -107,8 +143,8 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
   respondForeignAid: {
     label: "Respond: Foreign Aid (block / allow)",
     view: view(
-      { type: "respondAction", act: { type: "foreignAid", actorId: BRAM }, awaiting: [ME, ISOLDE, CASSIUS, FENWICK], challengeAllowed: false },
-      { currentPlayerId: BRAM, you: { actions: [], canChallenge: false, blockOptions: ["magnate"] } },
+      { type: "respondAction", act: { type: "foreignAid", actorId: CASSIUS }, awaiting: [ME, ISOLDE, BRAM, FENWICK], challengeAllowed: false },
+      { currentPlayerId: CASSIUS, you: { actions: [], canChallenge: false, blockOptions: ["magnate"] } },
     ),
   },
   waitingOnOthers: {
@@ -121,7 +157,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       {
         type: "respondBlock",
         act: { type: "steal", actorId: ME, targetId: FENWICK },
-        block: { blockerId: FENWICK, role: "envoy" },
+        block: { blockerId: FENWICK, role: "confessor" },
         awaiting: [ME, ISOLDE, BRAM, CASSIUS],
       },
       { you: { actions: [], canChallenge: true, blockOptions: [] } },
@@ -149,21 +185,17 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     label: "Someone else must lose an influence",
     view: view({ type: "loseInfluence", playerId: FENWICK, reason: "Rowan launched a Coup against you.", next: { kind: "endTurn" } }),
   },
-  exchangeMe: {
-    label: "Exchange: choose cards to keep",
-    view: view({ type: "exchange", act: { type: "exchange", actorId: ME }, keepCount: 2, options: ["magnate", "corsair", "warden", "shade"] }, { deckCount: 1 }),
-  },
-  exchangeOther: {
-    label: "Someone else is exchanging",
-    view: view({ type: "exchange", act: { type: "exchange", actorId: CASSIUS }, keepCount: 2 }, { currentPlayerId: CASSIUS, deckCount: 1 }),
+  consultOther: {
+    label: "Consult: someone else is consulting the Court",
+    view: view({ type: "exchange", act: { type: "consult", actorId: CASSIUS }, keepCount: 2 }, { currentPlayerId: CASSIUS, deckCount: 1 }),
   },
   oneCardLeft: {
     label: "My turn, one influence already lost",
     view: view(
       { type: "action" },
       {
-        players: six(4, [lost("magnate"), up("envoy")]),
-        you: { actions: ALL_ACTIONS.filter((a) => a !== "coup"), canChallenge: false, blockOptions: [] },
+        players: six(4, [lost("magnate"), up("confessor")]),
+        you: { actions: BUT("coup"), canChallenge: false, blockOptions: [] },
       },
     ),
   },
@@ -183,10 +215,10 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
         players: [
           player(ME, "Rowan", 6, [up("magnate"), lost("corsair")]),
           player(ISOLDE, "Isolde", 3, [lost("shade"), lost("warden")]),
-          player(BRAM, "Bram", 7, [lost("envoy"), lost("shade")], true),
+          player(BRAM, "Bram", 7, [lost("confessor"), lost("shade")], true),
           player(CASSIUS, "Cassius", 2, [lost("corsair"), lost("magnate")]),
-          player(ODETTE, "Odette", 0, [lost("warden"), lost("envoy")], true),
-          player(FENWICK, "Fenwick the Unready", 9, [lost("warden"), lost("envoy")]),
+          player(ODETTE, "Odette", 0, [lost("warden"), lost("confessor")], true),
+          player(FENWICK, "Fenwick the Unready", 9, [lost("warden"), lost("confessor")]),
         ],
       },
     ),
@@ -201,7 +233,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
         players: [
           player(ME, "Rowan", 1, [lost("magnate"), lost("corsair")]),
           player(ISOLDE, "Isolde", 3, [lost("shade"), lost("warden")]),
-          player(FENWICK, "Fenwick the Unready", 9, [up("warden"), up("envoy")]),
+          player(FENWICK, "Fenwick the Unready", 9, [up("warden"), up("confessor")]),
         ],
       },
     ),
@@ -211,10 +243,93 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
     view: view(
       { type: "action" },
       {
-        players: [player(ME, "Rowan", 2, [up("shade"), up("warden")]), player(BRAM, "Bram", 2, [down, down], true)],
+        players: [player(ME, "Rowan", 2, [up("shade"), up("warden")], false, "rose"), player(BRAM, "Bram", 2, [down, down], true, "thorn")],
         deckCount: 11,
-        you: { actions: ["income", "foreignAid", "tax", "steal", "exchange"], canChallenge: false, blockOptions: [] },
+        alms: 0,
+        you: { actions: ["income", "foreignAid", "defect", "sway", "tax", "steal", "consult", "question"], canChallenge: false, blockOptions: [] },
       },
+    ),
+  },
+
+  // ---------------- Rose & Thorn
+  freeForAll: {
+    label: "Houses: free-for-all (everyone left is a Rose), my turn",
+    view: view(
+      { type: "action" },
+      { players: ffaPlayers(), freeForAll: true, alms: 5, deckCount: 6, you: { actions: BUT("coup"), canChallenge: false, blockOptions: [] } },
+    ),
+  },
+  foreignAidOwnHouse: {
+    label: "Houses: my own house takes Foreign Aid (no block offered)",
+    view: view(
+      { type: "respondAction", act: { type: "foreignAid", actorId: BRAM }, awaiting: [ISOLDE, CASSIUS, FENWICK], challengeAllowed: false },
+      { currentPlayerId: BRAM },
+    ),
+  },
+  respondPilfer: {
+    label: "Pilfer: someone claims no Magnate (challenge / allow)",
+    view: view(
+      { type: "respondAction", act: { type: "pilfer", actorId: ISOLDE }, awaiting: [ME, BRAM, CASSIUS, FENWICK], challengeAllowed: true },
+      { currentPlayerId: ISOLDE, alms: 3, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  pilferCaughtMe: {
+    label: "Pilfer: I was caught holding a Magnate (choose a card to lose)",
+    view: view(
+      { type: "challengeDefense", act: { type: "pilfer", actorId: ME }, challengerId: FENWICK, defenderId: ME, claimedRole: "magnate", inverted: true },
+      { alms: 3 },
+    ),
+  },
+  pilferCaughtOther: {
+    label: "Pilfer: someone else caught holding a Magnate",
+    view: view(
+      { type: "challengeDefense", act: { type: "pilfer", actorId: ISOLDE }, challengerId: ME, defenderId: ISOLDE, claimedRole: "magnate", inverted: true },
+      { currentPlayerId: ISOLDE, alms: 3 },
+    ),
+  },
+  pilferClean: {
+    label: "Pilfer: challenged and clean, hand shown (open with the reveal overlay)",
+    view: view(
+      { type: "loseInfluence", playerId: ME, reason: "You lost a challenge against Isolde.", next: { kind: "continueAction", act: { type: "pilfer", actorId: ISOLDE } } },
+      { currentPlayerId: ISOLDE, alms: 3, flash: CLEAN_FLASH, log: PILFER_LOG },
+    ),
+  },
+  respondQuestionMe: {
+    label: "Question: I am being questioned (challenge / allow)",
+    view: view(
+      { type: "respondAction", act: { type: "question", actorId: CASSIUS, targetId: ME }, awaiting: [ME, ISOLDE, BRAM, FENWICK], challengeAllowed: true },
+      { currentPlayerId: CASSIUS, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  showCardMe: {
+    label: "Question: I must show a card",
+    view: view({ type: "showCard", act: { type: "question", actorId: CASSIUS, targetId: ME } }, { currentPlayerId: CASSIUS }),
+  },
+  showCardOther: {
+    label: "Question: someone else is choosing a card to show",
+    view: view({ type: "showCard", act: { type: "question", actorId: ME, targetId: FENWICK } }),
+  },
+  examineMe: {
+    label: "Question: I examine their card (leave / make them swap)",
+    view: view({ type: "examine", act: { type: "question", actorId: ME, targetId: FENWICK }, cardIndex: 1, role: "shade" }),
+  },
+  examineMine: {
+    label: "Question: my card is being examined",
+    view: view({ type: "examine", act: { type: "question", actorId: CASSIUS, targetId: ME }, cardIndex: 0 }, { currentPlayerId: CASSIUS }),
+  },
+  examineOther: {
+    label: "Question: someone else examines a third player's card",
+    view: view({ type: "examine", act: { type: "question", actorId: ISOLDE, targetId: BRAM }, cardIndex: 0 }, { currentPlayerId: ISOLDE }),
+  },
+  consultMe: {
+    label: "Consult: keep 2 of 3",
+    view: view({ type: "exchange", act: { type: "consult", actorId: ME }, keepCount: 2, options: ["magnate", "corsair", "warden"] }, { deckCount: 2 }),
+  },
+  consultOneCard: {
+    label: "Consult on my last card: keep 1 of 2",
+    view: view(
+      { type: "exchange", act: { type: "consult", actorId: ME }, keepCount: 1, options: ["confessor", "shade"] },
+      { players: six(4, [lost("magnate"), up("confessor")]), deckCount: 2 },
     ),
   },
 };

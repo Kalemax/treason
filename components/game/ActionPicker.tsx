@@ -1,15 +1,17 @@
 "use client";
 import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
-import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
+import { ACTIONS, HOUSES, MUST_COUP_AT, ROLES, otherHouse, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { HouseGlyph } from "./Houses";
 import { roleStyle, type Send } from "./shared";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
-const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
+const HOUSE_ACTIONS: ActionType[] = ["defect", "sway", "pilfer"];
+const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "consult", "question"];
 
 /** One short line on what the action does. The cost, if any, is shown separately. */
-function actionEffect(a: ActionType): string {
+function actionEffect(a: ActionType, view: GameView, me: PublicPlayer): string {
   switch (a) {
     case "income":
       return "Take 1 coin";
@@ -17,18 +19,26 @@ function actionEffect(a: ActionType): string {
       return "Take 2 · blockable";
     case "coup":
       return "Unstoppable kill";
+    case "defect":
+      return me.house ? `Join the ${HOUSES[otherHouse(me.house)].name}` : "Change house";
+    case "sway":
+      return "Turn a player";
+    case "pilfer":
+      return `Take ${view.alms} coin${view.alms === 1 ? "" : "s"}`;
     case "tax":
       return "Take 3 coins";
     case "assassinate":
       return "Target loses a card";
     case "steal":
       return "Take 2 from a player";
-    case "exchange":
-      return "Swap with the Court";
+    case "consult":
+      return "Draw 1, return 1";
+    case "question":
+      return "See a card";
   }
 }
 
-/** Simple inline icons for the three actions that need no character. */
+/** Simple inline icons for the actions that need no character. */
 export function GeneralIcon({ action }: { action: ActionType }) {
   switch (action) {
     case "income":
@@ -59,12 +69,52 @@ export function GeneralIcon({ action }: { action: ActionType }) {
           <circle cx="9.3" cy="22.7" r="1.9" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="0.8" />
         </svg>
       );
+    case "defect":
+      // Rose above, Thorn below, an arrow turning from one to the other.
+      return (
+        <svg viewBox="0 0 32 32" className="gen-icon" aria-hidden="true">
+          <g transform="translate(1 1) scale(0.55)">
+            <HouseGlyph house="rose" size={24} />
+          </g>
+          <g transform="translate(17.5 17.5) scale(0.55)">
+            <HouseGlyph house="thorn" size={24} />
+          </g>
+          <path d="M18 6.5c4.5 0 7.5 2.6 7.5 7.5" fill="none" stroke="var(--gold-2)" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="m23 12 2.5 2.6L28 12" fill="none" stroke="var(--gold-2)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M14 25.5c-4.5 0-7.5-2.6-7.5-7.5" fill="none" stroke="var(--gold-2)" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="m9 20-2.5-2.6L4 20" fill="none" stroke="var(--gold-2)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "sway":
+      // A coin laid down to turn someone over to the other house.
+      return (
+        <svg viewBox="0 0 32 32" className="gen-icon" aria-hidden="true">
+          <circle cx="11" cy="20" r="7" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="1.4" />
+          <circle cx="11" cy="20" r="4.4" fill="none" stroke="var(--gold-3)" strokeWidth="1" opacity="0.8" />
+          <g transform="translate(15 2) scale(0.62)">
+            <HouseGlyph house="thorn" size={24} />
+          </g>
+          <path d="M17 22.5c4 0 7.5-2 8.5-6" fill="none" stroke="var(--gold-2)" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="m22.8 17.6 2.8-1.4 1.2 2.9" fill="none" stroke="var(--gold-2)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "pilfer":
+      // A hand-sized coffer, lid open, coins inside.
+      return (
+        <svg viewBox="0 0 32 32" className="gen-icon" aria-hidden="true">
+          <path d="M4 14h24v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="#6b3e1c" stroke="#2a1608" strokeWidth="1.3" />
+          <path d="M4 14 8 6h16l4 8" fill="#8a5428" stroke="#2a1608" strokeWidth="1.3" strokeLinejoin="round" opacity="0.6" />
+          <ellipse cx="12" cy="13.5" rx="4.2" ry="1.7" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="0.9" />
+          <ellipse cx="19.5" cy="12.4" rx="4.2" ry="1.7" fill="var(--gold-2)" stroke="var(--gold-3)" strokeWidth="0.9" />
+          <rect x="13.5" y="17" width="5" height="4.5" rx="1" fill="var(--gold)" stroke="var(--gold-3)" strokeWidth="0.8" />
+        </svg>
+      );
     default:
       return null;
   }
 }
 
-/** Your turn: pick one of the seven actions (then, for targeted ones, a player at the table). */
+/** Your turn: pick one of the actions (then, for targeted ones, a player at the table). */
 export function ActionPicker({
   view,
   me,
@@ -92,6 +142,9 @@ export function ActionPicker({
 
   if (targeting) {
     const info = ACTIONS[targeting];
+    const protectedCount = view.players.filter(
+      (p) => p.alive && p.id !== me.id && !(view.you?.targets?.[targeting] ?? []).includes(p.id),
+    ).length;
     return (
       <div key="targeting" className="prompt prompt-targeting" style={info.claim ? roleStyle(info.claim) : undefined}>
         <p className="prompt-eyebrow">Your turn</p>
@@ -107,6 +160,11 @@ export function ActionPicker({
               </svg>
               Tap a highlighted player above
             </p>
+            {protectedCount > 0 && me.house && (
+              <p className="target-protected">
+                <HouseGlyph house={me.house} size={13} /> Your own house is protected
+              </p>
+            )}
           </div>
         </div>
         <button className="btn ghost prompt-cancel" onClick={() => setTargeting(null)}>
@@ -119,17 +177,25 @@ export function ActionPicker({
   const tile = (a: ActionType) => {
     const info = ACTIONS[a];
     const ok = allowed.includes(a);
-    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${info.cost} coins`) : null;
+    const reason = !ok
+      ? mustCoup
+        ? `You must Coup`
+        : a === "pilfer" && !view.alms
+          ? "Box is empty"
+          : `Need ${info.cost} coins`
+      : null;
     const holds = info.claim ? held.has(info.claim) : false;
+    const denies = info.denies;
+    const house = HOUSE_ACTIONS.includes(a);
     return (
       <button
         key={a}
-        className={`btn action${info.claim ? " role" : " general"}${a === "coup" ? " coup" : ""}${ok ? "" : " unavailable"}${holds ? " held" : ""}`}
+        className={`btn action${info.claim ? " role" : " general"}${house ? " house" : ""}${a === "coup" ? " coup" : ""}${ok ? "" : " unavailable"}${holds ? " held" : ""}`}
         style={info.claim ? roleStyle(info.claim) : undefined}
         disabled={busy || !ok}
         onClick={() => choose(a)}
-        title={holds ? `You hold ${ROLES[info.claim!].name}` : undefined}
-        aria-label={`${info.label}${info.claim ? ` (claim ${ROLES[info.claim].name}${holds ? ", in your hand" : ""})` : ""}${reason ? `: ${reason}` : ""}`}
+        title={holds ? `You hold ${ROLES[info.claim!].name}` : denies ? `Claims you hold no ${ROLES[denies].name}` : undefined}
+        aria-label={`${info.label}${info.claim ? ` (claim ${ROLES[info.claim].name}${holds ? ", in your hand" : ""})` : ""}${denies ? ` (claim no ${ROLES[denies].name})` : ""}${reason ? `: ${reason}` : ""}`}
       >
         <span className="action-mark">
           {info.claim ? <RoleAvatar role={info.claim} size={32} /> : <GeneralIcon action={a} />}
@@ -138,10 +204,11 @@ export function ActionPicker({
         <span className="action-text">
           <span className="action-label">{info.label}</span>
           {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
-          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+          {denies && <span className="action-claim denies">No {ROLES[denies].name}</span>}
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a, view, me)}</span>
         </span>
         {info.cost > 0 && (
-          <span className="action-cost" title={`Costs ${info.cost} coins`}>
+          <span className="action-cost" title={`Costs ${info.cost} coin${info.cost === 1 ? "" : "s"}${info.toAlms ? ", paid into the Alms box" : ""}`}>
             <Coin size={11} />
             {info.cost}
           </span>
@@ -162,6 +229,10 @@ export function ActionPicker({
       )}
       <div className="action-section">
         <div className="action-grid general-grid">{GENERAL_ACTIONS.map(tile)}</div>
+        <div className="action-divider" aria-hidden="true">
+          <span>the houses</span>
+        </div>
+        <div className="action-grid general-grid house-grid">{HOUSE_ACTIONS.map(tile)}</div>
         <div className="action-divider" aria-hidden="true">
           <span>claim a character</span>
         </div>

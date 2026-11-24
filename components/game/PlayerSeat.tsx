@@ -3,9 +3,10 @@ import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { HouseChip } from "./Houses";
 
 /** What a player is doing in the pending action, if anything. */
-export type SeatRole = "acting" | "targeted" | "blocking" | "challenging" | "losing" | "winner";
+export type SeatRole = "acting" | "targeted" | "questioned" | "blocking" | "challenging" | "losing" | "winner";
 
 /** Who is doing what right now, derived from the phase. Later entries win for the same player. */
 export function seatRoles(view: GameView): Record<string, SeatRole> {
@@ -15,6 +16,8 @@ export function seatRoles(view: GameView): Record<string, SeatRole> {
     out[phase.act.actorId] = "acting";
     if (phase.act.targetId) out[phase.act.targetId] = "targeted";
   }
+  if (phase.type === "showCard" && phase.act.targetId) out[phase.act.targetId] = "questioned";
+  if (phase.type === "examine" && phase.act.targetId) out[phase.act.targetId] = "questioned";
   if (phase.type === "respondBlock") out[phase.block.blockerId] = "blocking";
   if (phase.type === "challengeDefense") {
     if (phase.block) out[phase.block.blockerId] = "blocking";
@@ -49,6 +52,7 @@ export function SeatAvatar({ id, name }: { id: string; name: string }) {
 export const SEAT_ROLE_LABEL: Record<SeatRole, string> = {
   acting: "Acting",
   targeted: "Targeted",
+  questioned: "Questioned",
   blocking: "Blocking",
   challenging: "Challenging",
   losing: "Losing a card",
@@ -66,6 +70,7 @@ export function PlayerSeat({
   index = 0,
   role,
   dimmed = false,
+  shielded = false,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -81,6 +86,8 @@ export function PlayerSeat({
   role?: SeatRole;
   /** Fade the seat back (e.g. not a legal target). */
   dimmed?: boolean;
+  /** You are choosing a target and this player is protected by sharing your house. */
+  shielded?: boolean;
 }) {
   const content = (
     <>
@@ -91,7 +98,10 @@ export function PlayerSeat({
         </div>
       )}
       <div className="seat-plate">
-        <SeatAvatar id={p.id} name={p.name} />
+        <span className="seat-avatar-wrap">
+          <SeatAvatar id={p.id} name={p.name} />
+          {p.house && <HouseChip house={p.house} compact />}
+        </span>
         <div className="seat-id">
           <strong className="seat-name" title={p.name}>
             {p.name}
@@ -119,6 +129,7 @@ export function PlayerSeat({
         </div>
       </div>
       {targetable && <span className="seat-target-cue">Choose</span>}
+      {shielded && <span className="seat-shield-cue">Same house</span>}
     </>
   );
   const cls = [
@@ -129,6 +140,8 @@ export function PlayerSeat({
     waiting && "waiting",
     role && `role-${role}`,
     dimmed && "dimmed",
+    shielded && "shielded",
+    p.house && `house-${p.house}`,
   ]
     .filter(Boolean)
     .join(" ");
