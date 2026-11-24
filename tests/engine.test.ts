@@ -52,7 +52,7 @@ test("unchallenged tax succeeds", () => {
 test("challenged true tax: challenger loses, actor swaps card, tax resolves", () => {
   const { g, ps } = setup(3);
   give(ps[0], "magnate", "warden");
-  give(ps[1], "shade", "envoy");
+  give(ps[1], "shade", "confessor");
   applyMove(g, ps[0].id, { type: "action", action: "tax" });
   applyMove(g, ps[1].id, { type: "challenge" });
   assert.equal(g.phase.type, "challengeDefense");
@@ -70,13 +70,14 @@ test("challenged bluffed assassination refunds 3 coins", () => {
   const { g, ps } = setup(3);
   give(ps[0], "magnate", "warden");
   ps[0].coins = 3;
-  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[2].id });
+  // P2 shares P0's house (the Rose), so P0 aims at P1 and P2 does the challenging.
+  applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
   assert.equal(ps[0].coins, 0);
-  applyMove(g, ps[1].id, { type: "challenge" });
+  applyMove(g, ps[2].id, { type: "challenge" });
   applyMove(g, ps[0].id, { type: "reveal", cardIndex: 1 });
   assert.equal(ps[0].cards[1].revealed, true);
   assert.equal(ps[0].coins, 3);
-  assert.equal(influenceOf(ps[2]), 2);
+  assert.equal(influenceOf(ps[1]), 2);
   assert.equal(g.currentPlayerId, ps[1].id);
 });
 
@@ -95,12 +96,12 @@ test("blocked assassination keeps coins spent", () => {
 test("double danger: bluffed Warden loses both influence", () => {
   const { g, ps } = setup(3);
   give(ps[0], "shade", "magnate");
-  give(ps[1], "envoy", "corsair");
+  give(ps[1], "confessor", "corsair");
   ps[0].coins = 3;
   applyMove(g, ps[0].id, { type: "action", action: "assassinate", targetId: ps[1].id });
   applyMove(g, ps[1].id, { type: "block", role: "warden" });
   applyMove(g, ps[0].id, { type: "challenge" });
-  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 }); // can't prove, loses envoy
+  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 }); // can't prove, loses confessor
   // last card auto-revealed by the assassination
   assert.equal(influenceOf(ps[1]), 0);
   assert.equal(g.currentPlayerId, ps[2].id);
@@ -121,12 +122,12 @@ test("failed challenge of assassin by target, then target may still block", () =
   assert.equal(influenceOf(ps[1]), 1);
 });
 
-test("steal blocked by bluffed envoy, challenged: steal goes through", () => {
+test("steal blocked by bluffed confessor, challenged: steal goes through", () => {
   const { g, ps } = setup(3);
   give(ps[1], "magnate", "magnate");
   applyMove(g, ps[0].id, { type: "action", action: "steal", targetId: ps[1].id });
   applyMove(g, ps[2].id, { type: "pass" });
-  applyMove(g, ps[1].id, { type: "block", role: "envoy" });
+  applyMove(g, ps[1].id, { type: "block", role: "confessor" });
   applyMove(g, ps[0].id, { type: "challenge" });
   applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 });
   assert.equal(ps[0].coins, 4);
@@ -144,11 +145,13 @@ test("steal from a 1-coin player takes 1", () => {
   assert.equal(ps[1].coins, 2);
 });
 
-test("foreign aid can be blocked by anyone claiming Magnate", () => {
+test("foreign aid can be blocked by anyone of the other house claiming Magnate", () => {
   const { g, ps } = setup(3);
   applyMove(g, ps[0].id, { type: "action", action: "foreignAid" });
   assert.throws(() => applyMove(g, ps[1].id, { type: "challenge" }));
-  applyMove(g, ps[2].id, { type: "block", role: "magnate" });
+  // P2 is with P0's house and may not block it.
+  assert.throws(() => applyMove(g, ps[2].id, { type: "block", role: "magnate" }));
+  applyMove(g, ps[1].id, { type: "block", role: "magnate" });
   allPass(g);
   assert.equal(ps[0].coins, 2);
 });
@@ -162,18 +165,19 @@ test("10 coins forces a coup; coup costs 7", () => {
   assert.equal(g.phase.type, "loseInfluence");
 });
 
-test("exchange keeps chosen cards and returns the rest", () => {
+test("consult draws one, keeps chosen cards and returns the rest", () => {
   const { g, ps } = setup(3);
   give(ps[0], "magnate", "warden");
-  g.deck = ["shade", "corsair", "envoy"];
-  applyMove(g, ps[0].id, { type: "action", action: "exchange" });
+  g.deck = ["shade", "corsair", "confessor"];
+  applyMove(g, ps[0].id, { type: "action", action: "consult" });
   allPass(g);
   assert.equal(g.phase.type, "exchange");
   if (g.phase.type !== "exchange") return;
-  assert.deepEqual(g.phase.options, ["magnate", "warden", "shade", "corsair"]);
-  applyMove(g, ps[0].id, { type: "exchange", keep: [2, 3] });
-  assert.deepEqual(ps[0].cards.map((c) => c.role).sort(), ["corsair", "shade"]);
-  assert.deepEqual([...g.deck].sort(), ["envoy", "magnate", "warden"]);
+  assert.deepEqual(g.phase.options, ["magnate", "warden", "shade"]);
+  assert.equal(g.phase.keepCount, 2);
+  applyMove(g, ps[0].id, { type: "exchange", keep: [1, 2] });
+  assert.deepEqual(ps[0].cards.map((c) => c.role).sort(), ["shade", "warden"]);
+  assert.deepEqual([...g.deck].sort(), ["confessor", "corsair", "magnate"]);
 });
 
 test("game ends when one player remains; exiled coins are returned", () => {

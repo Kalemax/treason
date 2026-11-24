@@ -1,16 +1,24 @@
 // Character and action definitions. To experiment with rules or add new
 // characters, start here: the engine reads everything it needs from these tables.
 
-export type Role = "magnate" | "shade" | "corsair" | "envoy" | "warden";
+// The Envoy is not part of this variant's Court; the Confessor takes its place.
+export type Role = "magnate" | "shade" | "corsair" | "confessor" | "warden";
+
+/** The two houses. Every player sits with one, in public. */
+export type House = "rose" | "thorn";
 
 export type ActionType =
   | "income"
   | "foreignAid"
   | "coup"
+  | "defect"
+  | "sway"
+  | "pilfer"
   | "tax"
   | "assassinate"
   | "steal"
-  | "exchange";
+  | "consult"
+  | "question";
 
 export interface RoleInfo {
   name: string;
@@ -46,13 +54,13 @@ export const ROLES: Record<Role, RoleInfo> = {
     color: "#173f6b",
     accent: "#5fd0e6",
   },
-  envoy: {
-    name: "Envoy",
-    epithet: "Voice of the Crown",
-    action: "Exchange: draw 2 from the Court, return 2.",
+  confessor: {
+    name: "Confessor",
+    epithet: "Keeper of Secrets",
+    action: "Consult: draw 1 from the Court, return 1. Question: see one card of a player, and may make them swap it.",
     block: "Blocks stealing.",
-    color: "#2f5a2a",
-    accent: "#b8e05a",
+    color: "#4a2f14",
+    accent: "#f2a65a",
   },
   warden: {
     name: "Warden",
@@ -63,12 +71,19 @@ export const ROLES: Record<Role, RoleInfo> = {
   },
 };
 
-export const ALL_ROLES: Role[] = ["magnate", "shade", "corsair", "envoy", "warden"];
+export const ALL_ROLES: Role[] = ["magnate", "shade", "corsair", "confessor", "warden"];
 export const COPIES_PER_ROLE = 3;
 export const STARTING_COINS = 2;
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
 export const MUST_COUP_AT = 10;
+
+export const HOUSES: Record<House, { name: string; color: string }> = {
+  rose: { name: "Rose", color: "#e6739f" },
+  thorn: { name: "Thorn", color: "#a9c46c" },
+};
+
+export const otherHouse = (h: House): House => (h === "rose" ? "thorn" : "rose");
 
 export interface ActionInfo {
   label: string;
@@ -76,6 +91,15 @@ export interface ActionInfo {
   needsTarget: boolean;
   /** Character the actor must claim, if any. Claimed actions can be challenged. */
   claim?: Role;
+  /**
+   * Character the actor claims NOT to hold (an inverted claim). Also challengeable: the
+   * challenge is won by the actor when they hold none of it.
+   */
+  denies?: Role;
+  /** Aimed at a player and so barred against your own house (unless it is a free-for-all). */
+  hostile?: boolean;
+  /** Its cost is paid into the Alms box rather than the Treasury. */
+  toAlms?: boolean;
   /** Characters that can block this action. */
   blockedBy: Role[];
   /** Who may block: anyone, or only the target. */
@@ -91,12 +115,16 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: ["magnate"],
     blockers: "anyone",
   },
-  coup: { label: "Coup", cost: 7, needsTarget: true, blockedBy: [], blockers: "none" },
+  coup: { label: "Coup", cost: 7, needsTarget: true, hostile: true, blockedBy: [], blockers: "none" },
+  defect: { label: "Defect", cost: 1, needsTarget: false, toAlms: true, blockedBy: [], blockers: "none" },
+  sway: { label: "Sway", cost: 2, needsTarget: true, toAlms: true, blockedBy: [], blockers: "none" },
+  pilfer: { label: "Pilfer", cost: 0, needsTarget: false, denies: "magnate", blockedBy: [], blockers: "none" },
   tax: { label: "Tax", cost: 0, needsTarget: false, claim: "magnate", blockedBy: [], blockers: "none" },
   assassinate: {
     label: "Assassinate",
     cost: 3,
     needsTarget: true,
+    hostile: true,
     claim: "shade",
     blockedBy: ["warden"],
     blockers: "target",
@@ -105,26 +133,51 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     label: "Steal",
     cost: 0,
     needsTarget: true,
+    hostile: true,
     claim: "corsair",
-    blockedBy: ["corsair", "envoy"],
+    blockedBy: ["corsair", "confessor"],
     blockers: "target",
   },
-  exchange: {
-    label: "Exchange",
+  consult: {
+    label: "Consult",
     cost: 0,
     needsTarget: false,
-    claim: "envoy",
+    claim: "confessor",
+    blockedBy: [],
+    blockers: "none",
+  },
+  question: {
+    label: "Question",
+    cost: 0,
+    needsTarget: true,
+    hostile: true,
+    claim: "confessor",
     blockedBy: [],
     blockers: "none",
   },
 };
 
+/** The claim behind an action, if any: a character held, or (inverted) one not held. */
+export function claimOf(a: ActionType): { role: Role; inverted: boolean } | null {
+  const info = ACTIONS[a];
+  if (info.claim) return { role: info.claim, inverted: false };
+  if (info.denies) return { role: info.denies, inverted: true };
+  return null;
+}
+
+/** Cards drawn from the Court by Consult. */
+export const CONSULT_DRAW = 1;
+
 export const ACTION_ORDER: ActionType[] = [
   "income",
   "foreignAid",
   "coup",
+  "defect",
+  "sway",
+  "pilfer",
   "tax",
   "assassinate",
   "steal",
-  "exchange",
+  "consult",
+  "question",
 ];

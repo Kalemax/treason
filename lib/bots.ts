@@ -11,13 +11,16 @@
 //    claiming more characters than you have cards.
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
-import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
+import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, claimOf, otherHouse, type ActionType, type House, type Role } from "./roles";
 import {
   applyMove,
   availableActions,
   blockOptions,
   canChallenge,
+  canTarget,
+  houseOf,
   isAlive,
+  legalTargets,
   type Act,
   type Game,
   type Move,
@@ -58,13 +61,21 @@ export const TUNE = {
 };
 
 /** How much a bot wants to keep each character (higher = keep). */
-const KEEP_VALUE: Record<Role, number> = { magnate: 5, shade: 4, corsair: 3, warden: 3, envoy: 2 };
+const KEEP_VALUE: Record<Role, number> = { magnate: 5, shade: 4, corsair: 3, warden: 3, confessor: 2.5 };
 
 /**
  * How much more often each claim is the truth than a bluff, as log-odds, before any read of the
- * player. Cheap, popular bluffs sit low; costly ones sit high.
+ * player. Cheap, popular bluffs sit low; costly ones sit high. For Pilfer (an inverted claim,
+ * "I hold no Magnate") it is how far the claim lowers the chance they hold one.
  */
-const ACTION_TRUST: Partial<Record<ActionType, number>> = { tax: 1.6, assassinate: 2.0, steal: 1.8, exchange: 1.8 };
+const ACTION_TRUST: Partial<Record<ActionType, number>> = {
+  tax: 1.6,
+  assassinate: 2.0,
+  steal: 1.8,
+  consult: 1.8,
+  question: 1.8,
+  pilfer: 2.4,
+};
 const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.4, steal: 1.1, assassinate: 1.3 };
 const DESPERATE_TRUST = 0.2;
 
@@ -99,7 +110,10 @@ export function pendingBots(g: Game): Player[] {
     case "loseInfluence":
       return bot(ph.playerId);
     case "exchange":
+    case "examine":
       return bot(ph.act.actorId);
+    case "showCard":
+      return bot(ph.act.targetId);
     default:
       return [];
   }
@@ -141,9 +155,11 @@ export function fallbackMove(g: Game, bot: Player): Move {
   const ph = g.phase;
   if (ph.type === "action") {
     if (bot.coins < MUST_COUP_AT) return { type: "action", action: "income" };
-    return { type: "action", action: "coup", targetId: opponents(g, bot)[0]?.id };
+    return { type: "action", action: "coup", targetId: legalTargets(g, bot, "coup")[0]?.id };
   }
   if (ph.type === "exchange") return { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) };
+  if (ph.type === "showCard") return { type: "show", cardIndex: bot.cards.findIndex((c) => !c.revealed) };
+  if (ph.type === "examine") return { type: "examine", swap: false };
   if (ph.type === "challengeDefense" || ph.type === "loseInfluence")
     return { type: "reveal", cardIndex: bot.cards.findIndex((c) => !c.revealed) };
   return { type: "pass" };
@@ -202,13 +218,30 @@ function pick(options: Option[], temp: number): Move {
 export function lieProbability(g: Game, bot: Player, claimant: Player, role: Role): number {
   const known: Role[] = [...liveCards(bot).map((c) => c.role)];
   for (const p of g.players) for (const c of p.cards) if (c.revealed) known.push(c.role);
+  for (const p of g.players) if (p.id !== bot.id) known.push(...knownCards(g, bot, p));
+  const sure = claimant.id === bot.id ? [] : knownCards(g, bot, claimant);
+  if (sure.includes(role)) return 0;
   const unknownTotal = ALL_ROLES.length * COPIES_PER_ROLE - known.length;
   const unknownOfRole = COPIES_PER_ROLE - known.filter((r) => r === role).length;
-  const k = liveCards(claimant).length;
-  if (unknownOfRole <= 0) return 1;
+  const k = liveCards(claimant).length - sure.length;
+  if (k <= 0 || unknownOfRole <= 0) return 1;
   let pNone = 1;
   for (let i = 0; i < k; i++) pNone *= (unknownTotal - unknownOfRole - i) / (unknownTotal - i);
   return Math.max(0, pNone);
+}
+
+/**
+ * Face-down cards of `subject` that `viewer` knows for certain: a card `viewer` was shown when
+ * Questioning them (its own private note, which no one else can read), and anything the whole
+ * table has worked out (see Dossier.holds). Nothing here is more than a human in that seat knows.
+ */
+export function knownCards(g: Game, viewer: Player, subject: Player): Role[] {
+  if (subject.id === viewer.id) return liveCards(viewer).map((c) => c.role);
+  const out: Role[] = [];
+  const note = g.botNotes?.[viewer.id]?.[subject.id];
+  if (note && subject.cards[note.cardIndex] && !subject.cards[note.cardIndex].revealed) out.push(note.role);
+  for (const r of dossierOf(g, subject.id).holds ?? []) if (!out.includes(r)) out.push(r);
+  return out.slice(0, liveCards(subject).length);
 }
 
 /** Chance that `subject` holds `role` as `viewer` sees it: card counting shifted by table reads. */
@@ -247,6 +280,30 @@ export function suspicion(g: Game, viewer: Player, claimant: Player, role: Role,
   return clamp(1 - sigmoid(x), 0.001, 0.998);
 }
 
+/**
+ * Chance that an inverted claim ("I hold no `role`", as Pilfer makes) is a bluff: the chance
+ * they hold one after all. Exactly 1 when `viewer` knows they hold it.
+ */
+export function denialSuspicion(g: Game, viewer: Player, claimant: Player, role: Role, trust: number): number {
+  const prior = 1 - lieProbability(g, viewer, claimant, role);
+  if (prior >= 1) return 1;
+  if (prior <= 0) return 0.001;
+  const d = dossierOf(g, claimant.id);
+  // A story of holding it counts fully against the denial.
+  let x = logit(clamp(prior, 0.001, 0.999)) - trust + (d.lean[role] ?? 0);
+  x += clamp(0.35 * d.caught - 0.45 * d.proven, -1.35, 1.05);
+  return clamp(sigmoid(x), 0.001, 0.998);
+}
+
+/** How far a claim behind `act` is doubted by `viewer`, whichever way round the claim is. */
+export function claimSuspicion(g: Game, viewer: Player, act: Act): number {
+  const claim = claimOf(act.type);
+  const actor = g.players.find((p) => p.id === act.actorId)!;
+  if (!claim) return 0;
+  if (claim.inverted) return denialSuspicion(g, viewer, actor, claim.role, trustIn(g, act));
+  return suspicion(g, viewer, actor, claim.role, trustIn(g, act));
+}
+
 function faceUp(g: Game, role: Role): number {
   let n = 0;
   for (const p of g.players) for (const c of p.cards) if (c.revealed && c.role === role) n++;
@@ -258,8 +315,9 @@ function faceUp(g: Game, role: Role): number {
  * and how each opponent has behaved. For a block, `blocking` is the action being blocked: the
  * player behind it has far more reason to call than anyone else.
  */
-export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): number {
-  if (faceUp(g, role) >= COPIES_PER_ROLE) return 1;
+export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act, inverted = false): number {
+  // Every copy face up: a claim of one is certainly false, a denial certainly true.
+  if (faceUp(g, role) >= COPIES_PER_ROLE) return inverted ? 0 : 1;
   const foes = opponents(g, me);
   const n = foes.length + 1;
   const base = n === 2 ? TUNE.callRate[2] : n === 3 ? TUNE.callRate[3] : TUNE.callRate.more;
@@ -267,11 +325,20 @@ export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): 
   const d = dossierOf(g, me.id);
 
   // How the claim looks from across the table.
-  let heat = 1 + 0.7 * faceUp(g, role);
+  let heat: number;
   const lean = d.lean[role] ?? 0;
-  if (lean < -1) heat *= 3;
-  else if (lean > 0.5) heat *= 0.65;
-  if (!d.stood[role] && storyRoles(g, me).length >= liveCards(me).length) heat *= 1.4;
+  if (inverted) {
+    // Denying a character I have been claiming (or am known to hold) is asking to be called.
+    heat = 1 - 0.25 * faceUp(g, role);
+    if ((d.holds ?? []).includes(role)) return 1;
+    if (lean > 0.5) heat *= 3;
+    else if (lean < -1) heat *= 0.65;
+  } else {
+    heat = 1 + 0.7 * faceUp(g, role);
+    if (lean < -1) heat *= 3;
+    else if (lean > 0.5) heat *= 0.65;
+    if (!d.stood[role] && storyRoles(g, me).length >= liveCards(me).length) heat *= 1.4;
+  }
   heat *= (1 + 0.2 * d.caught) / (1 + 0.2 * d.proven);
 
   const kill = !!blocking && KILLS.includes(blocking.type);
@@ -286,7 +353,16 @@ export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): 
     let q: number;
     if (blocking) q = f.id === blocking.actorId ? (kill ? TUNE.killBlockCallRate : TUNE.blockCallRate) : base * 0.4;
     else q = base * (liveCards(f).length === 1 ? 0.7 : 1);
-    quiet *= 1 - Math.min(0.92, q * habit * heat);
+    // Someone who Questioned me knows one of my cards, and I know which one they saw.
+    const seen = g.botNotes?.[f.id]?.[me.id];
+    let cap = 0.92;
+    if (seen && liveCards(me).length > 0) {
+      const contradicts = inverted ? seen.role === role : liveCards(me).length === 1 && seen.role !== role;
+      if (contradicts) (q = 1), (cap = 0.97);
+      else if (!inverted && seen.role === role) q *= 0.2;
+      else q *= 1.5;
+    }
+    quiet *= 1 - Math.min(cap, q * habit * heat);
   }
   return 1 - quiet;
 }
@@ -337,7 +413,6 @@ function reach(bot: Player, gain: number): number {
   return v;
 }
 
-/** Chance nobody blocks `action` (aimed at `t`, if targeted). */
 function openChance(g: Game, bot: Player, action: ActionType, t?: Player): number {
   const info = ACTIONS[action];
   if (info.blockers === "none" || !info.blockedBy.length) return 1;
@@ -349,12 +424,18 @@ function openChance(g: Game, bot: Player, action: ActionType, t?: Player): numbe
     return 1 - ((1 - lacks) * 0.95 + lacks * bluffs);
   }
   let open = 1;
-  for (const f of opponents(g, bot)) {
+  // My own house may not block me.
+  for (const f of opponents(g, bot).filter((f) => canTarget(g, f, bot))) {
     let lacks = 1;
     for (const r of info.blockedBy) lacks *= 1 - holdChance(g, bot, f, r);
     open *= 1 - Math.min(0.95, (1 - lacks) * 0.85 + 0.04);
   }
   return open;
+}
+
+/** How much of my hand is weak, for deciding whether a swap with the Court is worth a turn. */
+function weakness(bot: Player): number {
+  return liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
 }
 
 /** What an action is worth to the one taking it once it actually resolves. */
@@ -379,11 +460,26 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) : null;
     case "coup":
       return t ? 0.55 * killValue(g, t) + 1.5 + ACTIONS.coup.cost : null;
-    case "exchange": {
-      // Worth more the weaker the hand.
-      const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
-      return 0.6 + 0.55 * weakness;
+    case "consult":
+      // A smaller Exchange: worth more the weaker the hand.
+      return 0.4 + 0.35 * weakness(bot);
+    case "pilfer": {
+      const box = g.alms ?? 0;
+      if (!box) return null;
+      // The coins, and nobody else gets them.
+      return box * (1 + 0.5 * rivalry(g)) + reach(bot, box);
     }
+    case "question": {
+      if (!t || g.botNotes?.[bot.id]?.[t.id]) return null;
+      // Knowing a card makes their next claims readable; a strong one can be sent back to the
+      // Court. Worth most against a player down to one card (then I know their whole hand).
+      const strong = Math.min(1, holdChance(g, bot, t, "magnate") + holdChance(g, bot, t, "shade"));
+      return (liveCards(t).length === 1 ? 1.5 : 0.5 + 0.7 * strong) * (0.5 + 0.5 * share(g)) + 0.3 * rivalry(g);
+    }
+    case "defect":
+    case "sway":
+      // Weighed separately (see conversion()).
+      return null;
   }
 }
 
@@ -408,8 +504,13 @@ function harm(g: Game, bot: Player, act: Act, cards = liveCards(bot).length): nu
       return 3 * rivalry(g);
     case "foreignAid":
       return 2 * rivalry(g);
-    case "exchange":
-      return rivalry(g);
+    case "consult":
+      return 0.6 * rivalry(g);
+    case "pilfer":
+      return (g.alms ?? 0) * rivalry(g);
+    case "question":
+      // A card of mine is seen, and may be taken from me.
+      return mine ? (cards === 1 ? 2.5 : 1.5) : 0;
     default:
       return 0;
   }
@@ -429,6 +530,65 @@ function hunch(p: number): number {
   return sigmoid(logit(p) + TUNE.hunch * gauss());
 }
 
+// ---------------------------------------------------------------- houses
+
+type Houses = Map<string, House>;
+
+function housesNow(g: Game): Houses {
+  return new Map(g.players.map((p) => [p.id, houseOf(p)]));
+}
+
+/** The house rule (engine's canTarget) for a hypothetical seating of houses. */
+function openTo(g: Game, h: Houses, a: Player, b: Player): boolean {
+  if (a.id === b.id || !isAlive(b)) return false;
+  const alive = g.players.filter(isAlive);
+  const ffa = alive.every((p) => h.get(p.id) === h.get(alive[0].id));
+  return ffa || h.get(a.id) !== h.get(b.id);
+}
+
+/** How ready a player is to strike next turn (0..1), from their purse and what they hold. */
+function readiness(g: Game, viewer: Player, p: Player): number {
+  if (p.coins >= ACTIONS.coup.cost) return 1;
+  const shade = p.id === viewer.id ? (hasRole(p, "shade") ? 1 : 0.25) : holdChance(g, viewer, p, "shade");
+  if (p.coins >= ACTIONS.assassinate.cost) return Math.max(p.coins >= 5 ? 0.4 : 0.2, 0.75 * shade);
+  return 0.08;
+}
+
+/**
+ * Where I stand under a seating of houses, in coins: what I can hit (the best target I may
+ * act against, scaled by how ready I am to strike) less what can hit me (each rival who may act
+ * against me, scaled by how ready they are and by how many others they could pick instead).
+ */
+function standing(g: Game, bot: Player, h: Houses): number {
+  const foes = opponents(g, bot);
+  let v = 0;
+  const hittable = foes.filter((f) => openTo(g, h, bot, f));
+  if (hittable.length) v += 0.4 * readiness(g, bot, bot) * Math.max(...hittable.map((f) => killValue(g, f)));
+  for (const f of foes) {
+    if (!openTo(g, h, f, bot)) continue;
+    const choices = [bot, ...foes].filter((x) => openTo(g, h, f, x)).length;
+    v -= (readiness(g, bot, f) * ownLoss(liveCards(bot).length) * 0.6) / Math.max(1, choices);
+  }
+  return v;
+}
+
+/**
+ * Defect or Sway: worth the change in standing it buys, less its price (and the coins it puts
+ * in the Alms box for someone to Pilfer). Each conversion a bot has already made makes the next
+ * one dearer, so it does not flip back and forth.
+ */
+function conversion(g: Game, bot: Player, action: "defect" | "sway", t?: Player): number | null {
+  const made = dossierOf(g, bot.id).conversions ?? 0;
+  if (made >= 3) return null;
+  const now = housesNow(g);
+  const next = new Map(now);
+  const who = action === "defect" ? bot : t;
+  if (!who) return null;
+  next.set(who.id, otherHouse(now.get(who.id)!));
+  const cost = ACTIONS[action].cost;
+  return standing(g, bot, next) - standing(g, bot, now) - cost * (1 + 0.5 * rivalry(g)) - 1.2 * made - 0.5;
+}
+
 // ---------------------------------------------------------------- decisions
 
 export function chooseMove(g: Game, bot: Player): Move {
@@ -441,6 +601,8 @@ export function chooseMove(g: Game, bot: Player): Move {
     case "respondBlock":
       return respondToBlock(g, bot, ph);
     case "challengeDefense": {
+      // Caught holding what I denied: any card will do, so give up the least useful.
+      if (ph.inverted) return { type: "reveal", cardIndex: leastValuableCard(g, bot) };
       const proof = bot.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole);
       return { type: "reveal", cardIndex: proof >= 0 ? proof : leastValuableCard(g, bot) };
     }
@@ -457,22 +619,42 @@ export function chooseMove(g: Game, bot: Player): Move {
       for (const c of ranked) if (keep.length < ph.keepCount && !keep.includes(c.i)) keep.push(c.i);
       return { type: "exchange", keep };
     }
+    case "showCard":
+      return { type: "show", cardIndex: cardToShow(g, bot) };
+    case "examine":
+      return chooseExamine(g, bot, ph);
   }
   return { type: "pass" };
 }
 
-/** My turn: weigh every action against every target, bluffs included. */
+/** My turn: weigh every action against every legal target, bluffs included. */
 function chooseAction(g: Game, bot: Player): Move {
   const options: Option[] = [];
   for (const action of availableActions(g, bot)) {
     const info = ACTIONS[action];
-    for (const t of info.needsTarget ? opponents(g, bot) : [undefined]) {
+    const targets: (Player | undefined)[] = info.needsTarget ? legalTargets(g, bot, action) : [undefined];
+
+    if (action === "defect" || action === "sway") {
+      // Only the best conversion, and only when it pays: houses are a means, not a pastime.
+      let best: Option | null = null;
+      for (const t of targets) {
+        const ev = conversion(g, bot, action, t);
+        if (ev !== null && ev > 0 && (!best || ev > best.ev)) best = { move: { type: "action", action, ...(t ? { targetId: t.id } : {}) }, ev };
+      }
+      if (best) options.push(best);
+      continue;
+    }
+
+    const mine: Option[] = [];
+    for (const t of targets) {
       const w = worth(g, bot, action, t);
       if (w === null) continue;
       let ev = w;
-      if (info.claim) {
-        const risk = challengeRisk(g, bot, info.claim);
-        if (hasRole(bot, info.claim)) {
+      const claim = claimOf(action);
+      if (claim) {
+        const risk = challengeRisk(g, bot, claim.role, undefined, claim.inverted);
+        const honest = claim.inverted ? !hasRole(bot, claim.role) : hasRole(bot, claim.role);
+        if (honest) {
           // Being called on the truth costs the caller a card.
           ev = w + risk * 0.6 * TUNE.card * share(g);
         } else {
@@ -481,8 +663,11 @@ function chooseAction(g: Game, bot: Player): Move {
           ev = (1 - risk) * w - risk * ownLoss(liveCards(bot).length) - reluctance(bot);
         }
       }
-      options.push({ move: { type: "action", action, ...(t ? { targetId: t.id } : {}) }, ev });
+      mine.push({ move: { type: "action", action, ...(t ? { targetId: t.id } : {}) }, ev });
     }
+    // Questioning is one look per turn: weigh only the most promising target.
+    if (action === "question" && mine.length > 1) mine.splice(0, mine.length, mine.reduce((a, b) => (b.ev > a.ev ? b : a)));
+    options.push(...mine);
   }
   if (!options.length) return fallbackMove(g, bot);
   return pick(options, TUNE.actionTemp);
@@ -491,7 +676,6 @@ function chooseAction(g: Game, bot: Player): Move {
 /** Someone acted: let it go, call their claim, or block (truthfully or not). */
 function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respondAction" }>): Move {
   const act = ph.act;
-  const info = ACTIONS[act.type];
   const actor = g.players.find((p) => p.id === act.actorId)!;
   const cards = liveCards(bot).length;
   const hurt = harm(g, bot, act);
@@ -500,8 +684,8 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
 
   const options: Option[] = [{ move: { type: "pass" }, ev: -hurt }];
 
-  if (info.claim && canChallenge(g, bot)) {
-    const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act)));
+  if (claimOf(act.type) && canChallenge(g, bot)) {
+    const p = hunch(claimSuspicion(g, bot, act));
     if (p >= 1) return { type: "challenge" };
     options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * TUNE.caution + doubt(bot) });
   }
@@ -537,6 +721,45 @@ function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respon
       { move: { type: "challenge" }, ev },
     ],
     TUNE.responseTemp,
+  );
+}
+
+// ---------------------------------------------------------------- the Confessor's look
+
+/** Questioned: show the card that gives away least (one already claimed, else the weaker). */
+function cardToShow(g: Game, bot: Player): number {
+  const d = dossierOf(g, bot.id);
+  let best = -1;
+  let bestScore = Infinity;
+  bot.cards.forEach((c, i) => {
+    if (c.revealed) return;
+    // A card the table already believes I hold tells them nothing new.
+    const told = (d.stood[c.role] ?? 0) > 0 || (d.holds ?? []).includes(c.role) ? 2.5 : 0;
+    const score = KEEP_VALUE[c.role] - told + Math.random() * 0.5;
+    if (score < bestScore) (best = i), (bestScore = score);
+  });
+  return best;
+}
+
+/** How much `role` in a rival's hand hurts me: its own worth, more if it stops what I hold. */
+function rivalCardWorth(bot: Player, role: Role): number {
+  let v = KEEP_VALUE[role];
+  if (role === "warden" && hasRole(bot, "shade")) v += 1.5;
+  if ((role === "corsair" || role === "confessor") && hasRole(bot, "corsair")) v += 1;
+  return v;
+}
+
+/** Looking at a rival's card: send a good one back to the Court, keep the secret of a weak one. */
+function chooseExamine(g: Game, bot: Player, ph: Extract<Phase, { type: "examine" }>): Move {
+  const swapEv = (rivalCardWorth(bot, ph.role) - 3.3) * 0.9;
+  // Leaving it means I know a card of theirs until it changes.
+  const leaveEv = 0.4;
+  return pick(
+    [
+      { move: { type: "examine", swap: true }, ev: swapEv },
+      { move: { type: "examine", swap: false }, ev: leaveEv },
+    ],
+    0.6,
   );
 }
 

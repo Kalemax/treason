@@ -32,7 +32,7 @@ test("lie probability is 1 when every copy is accounted for", () => {
   ];
   b.cards = [
     { role: "magnate", revealed: true },
-    { role: "envoy", revealed: false },
+    { role: "confessor", revealed: false },
   ];
   assert.equal(lieProbability(g, a, b, "magnate"), 1);
 });
@@ -41,7 +41,7 @@ test("lie probability with no information is plain card counting", () => {
   const g = botGame(1);
   const [a, b] = g.players;
   a.cards = [
-    { role: "envoy", revealed: false },
+    { role: "confessor", revealed: false },
     { role: "warden", revealed: false },
   ];
   b.cards = [
@@ -93,7 +93,7 @@ function table(): { g: Game; ps: Player[] } {
 test("a bot that can see every copy always calls the bluff", () => {
   for (let i = 0; i < 50; i++) {
     const { g, ps } = table();
-    give(ps[0], "warden", "envoy");
+    give(ps[0], "warden", "confessor");
     give(ps[1], "magnate", "magnate");
     give(ps[2], "magnate", "shade");
     ps[2].cards[0].revealed = true;
@@ -105,7 +105,7 @@ test("a bot that can see every copy always calls the bluff", () => {
 test("a bot never claims a character whose copies are all face up", () => {
   for (let i = 0; i < 200; i++) {
     const { g, ps } = table();
-    give(ps[0], "warden", "envoy");
+    give(ps[0], "warden", "confessor");
     give(ps[1], "magnate", "magnate");
     give(ps[2], "magnate", "shade");
     for (const c of [...ps[1].cards, ps[2].cards[0]]) c.revealed = true;
@@ -116,9 +116,9 @@ test("a bot never claims a character whose copies are all face up", () => {
 
 test("unchallenged claims build a story; being caught destroys it", () => {
   const { g, ps } = table();
-  give(ps[0], "warden", "envoy");
+  give(ps[0], "warden", "confessor");
   give(ps[1], "shade", "corsair");
-  give(ps[2], "corsair", "envoy");
+  give(ps[2], "corsair", "confessor");
   const fresh = suspicion(g, ps[1], ps[0], "magnate", 1.6);
   applyMove(g, ps[0].id, { type: "action", action: "tax" });
   applyMove(g, ps[1].id, { type: "pass" });
@@ -142,7 +142,7 @@ test("unchallenged claims build a story; being caught destroys it", () => {
 
 test("taking an assassination without blocking tells the table there is no Warden", () => {
   const { g, ps } = table();
-  give(ps[0], "shade", "envoy");
+  give(ps[0], "shade", "confessor");
   give(ps[1], "magnate", "corsair");
   ps[0].coins = 3;
   const before = holdChance(g, ps[2], ps[1], "warden");

@@ -8,15 +8,25 @@ import {
   MUST_COUP_AT,
   ROLES,
   STARTING_COINS,
+  CONSULT_DRAW,
+  HOUSES,
+  claimOf,
+  otherHouse,
   type ActionType,
+  type House,
   type Role,
 } from "./roles";
 import {
+  dossierOf,
+  noteCardChanged,
   noteCaught,
   noteChallenge,
+  noteConversion,
   noteDeclinedBlock,
+  noteDenied,
   noteFaced,
   noteHandChanged,
+  noteHolds,
   noteLost,
   noteProven,
   noteStood,
@@ -45,12 +55,26 @@ export interface Player {
   joinedAt?: number;
   isBot?: boolean;
   persona?: Persona;
+  /** Public allegiance, dealt at the start of each game. */
+  house?: House;
 }
 
-/** A card shown publicly to prove a claim, before it is shuffled back into the Court. */
+/**
+ * Cards shown publicly to win a challenge, before they are shuffled back into the Court.
+ * "proof": one card proving a claim (`role`). "clean": a Pilfer challenged and won, so the
+ * whole face-down hand (`roles`) is shown to prove there is no Magnate in it.
+ */
 export interface Flash {
   id: number;
   playerId: string;
+  role: Role;
+  roles?: Role[];
+  kind?: "proof" | "clean";
+}
+
+/** A card one player has privately seen in another's hand (by Questioning them). */
+export interface BotNote {
+  cardIndex: number;
   role: Role;
 }
 
@@ -84,9 +108,15 @@ export type Phase =
       challengerId: string;
       defenderId: string;
       claimedRole: Role;
+      /** The claim was "I hold no claimedRole" (Pilfer): the defender is wrong if they hold one. */
+      inverted?: boolean;
     }
   | { type: "loseInfluence"; playerId: string; reason: string; next: Next }
   | { type: "exchange"; act: Act; options: Role[]; keepCount: number }
+  /** A Question landed: the target picks which face-down card to show the Confessor. */
+  | { type: "showCard"; act: Act }
+  /** The Confessor looks at the shown card (only they see `role`) and leaves it or has it swapped. */
+  | { type: "examine"; act: Act; cardIndex: number; role: Role }
   | { type: "ended"; winnerId: string };
 
 export interface LogEntry {
@@ -113,6 +143,15 @@ export interface Game {
   botDueAt?: number | null;
   /** Public table memory the bots read from (see lib/dossier.ts). Never sent to clients. */
   dossiers?: Record<string, Dossier>;
+  /** Coins in the Alms box, fed by Defect and Sway, emptied by Pilfer. Public. */
+  alms?: number;
+  /**
+   * What each player has privately seen of another's hand: botNotes[viewer][subject]. Server
+   * only, never sent to any client; the bots read their own entry.
+   */
+  botNotes?: Record<string, Record<string, BotNote>>;
+  /** Whether the table was last announced as a free-for-all (everyone living in one house). */
+  freeForAll?: boolean;
 }
 
 export type Move =
@@ -126,7 +165,11 @@ export type Move =
   | { type: "challenge" }
   | { type: "block"; role: Role }
   | { type: "reveal"; cardIndex: number }
-  | { type: "exchange"; keep: number[] };
+  | { type: "exchange"; keep: number[] }
+  /** Questioned: the card you show the Confessor. */
+  | { type: "show"; cardIndex: number }
+  /** Questioning: leave the shown card, or make them swap it with the Court. */
+  | { type: "examine"; swap: boolean };
 
 export class GameError extends Error {}
 
@@ -171,6 +214,60 @@ function alivePlayers(g: Game): Player[] {
 
 function roleName(r: Role): string {
   return ROLES[r].name;
+}
+
+// ---------- houses ----------
+
+export function houseOf(p: Player): House {
+  return p.house ?? "rose";
+}
+
+/** Everyone still in the game shares one house: then nobody is protected by it. */
+export function freeForAll(g: Game): boolean {
+  const alive = alivePlayers(g);
+  return alive.every((p) => houseOf(p) === houseOf(alive[0]));
+}
+
+/**
+ * The one house rule: may `actor` act against `target` (Coup, Assassinate, Steal, Question, or
+ * block their Foreign Aid)? Never against yourself or the exiled, and never against your own
+ * house unless the whole table is in one house.
+ */
+export function canTarget(g: Game, actor: Player, target: Player): boolean {
+  if (target.id === actor.id || !isAlive(target)) return false;
+  return freeForAll(g) || houseOf(actor) !== houseOf(target);
+}
+
+/** Players `p` may aim `action` at right now. */
+export function legalTargets(g: Game, p: Player, action: ActionType): Player[] {
+  const info = ACTIONS[action];
+  if (!info.needsTarget) return [];
+  return g.players.filter((t) => (info.hostile ? canTarget(g, p, t) : t.id !== p.id && isAlive(t)));
+}
+
+/** Logs when the table becomes, or stops being, a free-for-all. */
+function announceHouses(g: Game) {
+  const ffa = freeForAll(g);
+  if (g.freeForAll === ffa) return;
+  g.freeForAll = ffa;
+  const alive = alivePlayers(g);
+  if (alive.length < 2) return;
+  if (ffa) log(g, `Everyone left stands with the ${HOUSES[houseOf(alive[0])].name}. No house protects anyone now.`);
+  else log(g, `The houses are divided again. No one may act against their own house.`);
+}
+
+function flipHouse(p: Player) {
+  p.house = otherHouse(houseOf(p));
+}
+
+// ---------- private notes ----------
+
+/** Forget what anyone privately saw of `playerId`'s hand (one card, or all of it). */
+function forget(g: Game, playerId: string, cardIndex?: number) {
+  for (const notes of Object.values(g.botNotes ?? {})) {
+    const n = notes[playerId];
+    if (n && (cardIndex === undefined || n.cardIndex === cardIndex)) delete notes[playerId];
+  }
 }
 
 function log(g: Game, text: string) {
@@ -271,13 +368,27 @@ function startGame(g: Game) {
   }
   g.deck = deck;
   g.dossiers = {};
+  g.alms = 0;
+  g.botNotes = {};
   // The winner of the last game starts; otherwise pick at random.
   const starter =
     g.players.find((p) => p.id === g.lastWinnerId) ?? g.players[Math.floor(Math.random() * g.players.length)];
   g.currentPlayerId = starter.id;
   if (g.players.length === 2) starter.coins = 1;
+  // Houses alternate around the table, starting with the Rose for whoever goes first.
+  const s = g.players.indexOf(starter);
+  g.players.forEach((_, i) => {
+    g.players[(s + i) % g.players.length].house = i % 2 === 0 ? "rose" : "thorn";
+  });
+  g.freeForAll = freeForAll(g);
   g.phase = { type: "action" };
   log(g, `The game begins. ${starter.name} goes first.`);
+  const sworn = (h: House) =>
+    g.players
+      .filter((p) => p.house === h)
+      .map((p) => p.name)
+      .join(", ");
+  log(g, `With the Rose: ${sworn("rose")}. With the Thorn: ${sworn("thorn")}.`);
 }
 
 // ---------- move dispatch ----------
@@ -321,6 +432,8 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       g.deck = [];
       g.currentPlayerId = null;
       g.flash = null;
+      g.alms = 0;
+      g.botNotes = {};
       g.lobbySince = Date.now();
       g.phase = { type: "lobby" };
       log(g, "Back to the lobby for a rematch.");
@@ -343,6 +456,12 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 
     case "exchange":
       return finishExchange(g, me, move.keep);
+
+    case "show":
+      return showCard(g, me, move.cardIndex);
+
+    case "examine":
+      return examine(g, me, move.swap);
   }
   throw new GameError("Unknown move");
 }
@@ -352,7 +471,12 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 export function availableActions(g: Game, p: Player): ActionType[] {
   if (g.phase.type !== "action" || g.currentPlayerId !== p.id) return [];
   if (p.coins >= MUST_COUP_AT) return ["coup"];
-  return (Object.keys(ACTIONS) as ActionType[]).filter((a) => p.coins >= ACTIONS[a].cost);
+  return (Object.keys(ACTIONS) as ActionType[]).filter(
+    (a) =>
+      p.coins >= ACTIONS[a].cost &&
+      (a !== "pilfer" || (g.alms ?? 0) > 0) &&
+      (!ACTIONS[a].needsTarget || legalTargets(g, p, a).length > 0),
+  );
 }
 
 function declareAction(g: Game, me: Player, type: ActionType, targetId?: string): void {
@@ -362,6 +486,7 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
   if (!info) throw new GameError("Unknown action");
   if (!availableActions(g, me).includes(type)) {
     if (me.coins >= MUST_COUP_AT) throw new GameError(`With ${MUST_COUP_AT}+ coins you must Coup`);
+    if (type === "pilfer" && !(g.alms ?? 0)) throw new GameError("The Alms box is empty");
     throw new GameError("You can't afford that");
   }
 
@@ -370,33 +495,41 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
   if (info.needsTarget) {
     target = g.players.find((p) => p.id === targetId);
     if (!target || target.id === me.id || !isAlive(target)) throw new GameError("Choose a valid target");
+    if (info.hostile && !canTarget(g, me, target)) throw new GameError("You can't act against your own house");
     act.targetId = target.id;
   }
 
   me.coins -= info.cost;
+  if (info.toAlms) g.alms = (g.alms ?? 0) + info.cost;
 
   const t = target?.name;
+  const box = g.alms ?? 0;
   const desc: Record<ActionType, string> = {
     income: `${me.name} takes Income (+1).`,
     foreignAid: `${me.name} attempts Foreign Aid.`,
     coup: `${me.name} pays 7 and launches a Coup against ${t}.`,
+    defect: `${me.name} pays 1 into the Alms box to defect.`,
+    sway: `${me.name} pays 2 into the Alms box to sway ${t}.`,
+    pilfer: `${me.name} claims to hold no Magnate and reaches for the Alms box (${box} coin${box === 1 ? "" : "s"}).`,
     tax: `${me.name} claims Magnate to collect Tax.`,
     assassinate: `${me.name} claims Shade and pays 3 to assassinate ${t}.`,
     steal: `${me.name} claims Corsair to steal from ${t}.`,
-    exchange: `${me.name} claims Envoy to exchange with the Court.`,
+    consult: `${me.name} claims Confessor to consult the Court.`,
+    question: `${me.name} claims Confessor to question ${t}.`,
   };
   log(g, desc[type]);
 
-  if (!info.claim && info.blockers === "none") {
-    // Income and Coup cannot be challenged or blocked.
+  const claim = claimOf(type);
+  if (!claim && info.blockers === "none") {
+    // Income, Coup, Defect and Sway cannot be challenged or blocked.
     return resolveAction(g, act);
   }
 
   const others = alivePlayers(g)
     .filter((p) => p.id !== me.id)
     .map((p) => p.id);
-  if (info.claim) noteFaced(g, others);
-  g.phase = { type: "respondAction", act, awaiting: others, challengeAllowed: !!info.claim };
+  if (claim) noteFaced(g, others);
+  g.phase = { type: "respondAction", act, awaiting: others, challengeAllowed: !!claim };
 }
 
 /** Called after an action's claim has survived (or skipped) the challenge stage. */
@@ -445,13 +578,76 @@ function resolveAction(g: Game, act: Act): void {
         );
       }
       return endTurn(g);
-    case "exchange": {
-      const drawn = g.deck.splice(0, Math.min(2, g.deck.length));
+    case "defect":
+      flipHouse(actor);
+      noteConversion(g, actor.id);
+      log(g, `${actor.name} now stands with the ${HOUSES[houseOf(actor)].name}.`);
+      announceHouses(g);
+      return endTurn(g);
+    case "sway":
+      if (target && isAlive(target)) {
+        flipHouse(target);
+        log(g, `${target.name} now stands with the ${HOUSES[houseOf(target)].name}.`);
+      }
+      noteConversion(g, actor.id);
+      announceHouses(g);
+      return endTurn(g);
+    case "pilfer": {
+      const amount = g.alms ?? 0;
+      actor.coins += amount;
+      g.alms = 0;
+      log(g, `${actor.name} empties the Alms box (+${amount}).`);
+      return endTurn(g);
+    }
+    case "consult": {
+      const drawn = g.deck.splice(0, Math.min(CONSULT_DRAW, g.deck.length));
       const hand = actor.cards.filter((c) => !c.revealed).map((c) => c.role);
       g.phase = { type: "exchange", act, options: [...hand, ...drawn], keepCount: hand.length };
       return;
     }
+    case "question": {
+      if (!target || !isAlive(target)) return endTurn(g);
+      const live = target.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+      // With one card there is nothing to choose.
+      if (live.length === 1) return startExamine(g, act, target, live[0].i);
+      g.phase = { type: "showCard", act };
+      return;
+    }
   }
+}
+
+function showCard(g: Game, me: Player, cardIndex: number): void {
+  const phase = g.phase;
+  if (phase.type !== "showCard" || phase.act.targetId !== me.id) throw new GameError("No one is questioning you");
+  const card = me.cards[cardIndex];
+  if (!card || card.revealed) throw new GameError("Choose one of your face-down cards");
+  startExamine(g, phase.act, me, cardIndex);
+}
+
+function startExamine(g: Game, act: Act, target: Player, cardIndex: number): void {
+  const actor = getPlayer(g, act.actorId);
+  const role = target.cards[cardIndex].role;
+  ((g.botNotes ??= {})[actor.id] ??= {})[target.id] = { cardIndex, role };
+  log(g, `${target.name} shows a card to ${actor.name}.`);
+  g.phase = { type: "examine", act, cardIndex, role };
+}
+
+function examine(g: Game, me: Player, swap: boolean): void {
+  const phase = g.phase;
+  if (phase.type !== "examine" || phase.act.actorId !== me.id) throw new GameError("You aren't questioning anyone");
+  const target = getPlayer(g, phase.act.targetId);
+  const card = target.cards[phase.cardIndex];
+  if (swap && card && !card.revealed) {
+    g.deck.push(card.role);
+    shuffle(g.deck);
+    card.role = g.deck.pop()!;
+    forget(g, target.id, phase.cardIndex);
+    noteCardChanged(g, target.id, influence(target));
+    log(g, `${me.name} makes ${target.name} swap that card with the Court.`);
+  } else {
+    log(g, `${me.name} hands the card back to ${target.name}.`);
+  }
+  endTurn(g);
 }
 
 function finishExchange(g: Game, me: Player, keep: number[]): void {
@@ -466,7 +662,8 @@ function finishExchange(g: Game, me: Player, keep: number[]): void {
   for (const c of me.cards) if (!c.revealed) c.role = kept[k++];
   g.deck.push(...returned);
   shuffle(g.deck);
-  log(g, `${me.name} exchanges cards with the Court.`);
+  log(g, `${me.name} consults the Court and returns a card.`);
+  forget(g, me.id);
   noteHandChanged(g, me.id);
   endTurn(g);
 }
@@ -484,7 +681,11 @@ function pass(g: Game, me: Player): void {
     if (info.blockers === "anyone" || (info.blockers === "target" && me.id === phase.act.targetId))
       noteDeclinedBlock(g, me.id, info.blockedBy, DECLINE_TELL[phase.act.type] ?? 0.6);
     if (phase.awaiting.length === 0) {
-      if (phase.challengeAllowed && info.claim) noteStood(g, phase.act.actorId, info.claim);
+      const claim = claimOf(phase.act.type);
+      if (phase.challengeAllowed && claim) {
+        if (claim.inverted) noteDenied(g, phase.act.actorId, claim.role);
+        else noteStood(g, phase.act.actorId, claim.role);
+      }
       resolveAction(g, phase.act);
     }
     return;
@@ -517,7 +718,8 @@ export function blockOptions(g: Game, p: Player): Role[] {
   const phase = g.phase;
   if (phase.type !== "respondAction" || !phase.awaiting.includes(p.id)) return [];
   const info = ACTIONS[phase.act.type];
-  if (info.blockers === "anyone") return info.blockedBy;
+  // Blocking is acting against the actor: not open against your own house.
+  if (info.blockers === "anyone") return canTarget(g, p, getPlayer(g, phase.act.actorId)) ? info.blockedBy : [];
   if (info.blockers === "target" && phase.act.targetId === p.id) return info.blockedBy;
   return [];
 }
@@ -529,12 +731,16 @@ function challenge(g: Game, me: Player): void {
   if (phase.type === "respondAction") {
     const act = phase.act;
     const actor = getPlayer(g, act.actorId);
-    const claimedRole = ACTIONS[act.type].claim!;
+    const claim = claimOf(act.type)!;
     if (act.targetId && act.targetId !== me.id && !phase.awaiting.includes(act.targetId)) {
       act.targetDeclinedBlock = true;
     }
-    log(g, `${me.name} challenges ${actor.name}'s ${roleName(claimedRole)}.`);
-    return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole });
+    if (claim.inverted) {
+      log(g, `${me.name} challenges ${actor.name}'s Pilfer: ${actor.name} must hold no ${roleName(claim.role)}.`);
+      return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole: claim.role, inverted: true });
+    }
+    log(g, `${me.name} challenges ${actor.name}'s ${roleName(claim.role)}.`);
+    return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole: claim.role });
   }
   if (phase.type === "respondBlock") {
     const blocker = getPlayer(g, phase.block.blockerId);
@@ -569,15 +775,43 @@ function block(g: Game, me: Player, role: Role): void {
 
 function startChallenge(
   g: Game,
-  c: { act: Act; block?: Block; challengerId: string; defenderId: string; claimedRole: Role },
+  c: { act: Act; block?: Block; challengerId: string; defenderId: string; claimedRole: Role; inverted?: boolean },
 ) {
   g.phase = { type: "challengeDefense", ...c };
   const defender = getPlayer(g, c.defenderId);
-  // With a single card that can't prove the claim there's no decision to make.
   const live = defender.cards.map((card, i) => ({ card, i })).filter((x) => !x.card.revealed);
+  if (c.inverted) {
+    // "I hold no Magnate": nothing to choose when it is true, and nothing but a card to lose
+    // when it is false. Only a liar with two cards has a decision (which one to give up).
+    if (!live.some((x) => x.card.role === c.claimedRole)) return clearDenial(g, defender);
+    if (live.length === 1) reveal(g, defender, live[0].i);
+    return;
+  }
+  // With a single card that can't prove the claim there's no decision to make.
   if (live.length === 1 && live[0].card.role !== c.claimedRole) {
     reveal(g, defender, live[0].i);
   }
+}
+
+/**
+ * A challenged Pilfer that was honest: the whole face-down hand is shown to the table, shuffled
+ * into the Court and replaced; the challenger loses a card; then the Pilfer goes ahead.
+ */
+function clearDenial(g: Game, me: Player): void {
+  const phase = g.phase;
+  if (phase.type !== "challengeDefense") return;
+  const live = me.cards.filter((c) => !c.revealed);
+  const roles = live.map((c) => c.role);
+  log(g, `${me.name} shows ${roles.map(roleName).join(" and ")}: no ${roleName(phase.claimedRole)}. ${me.name} wins the challenge.`);
+  g.flash = { id: g.logSeq, playerId: me.id, role: roles[0], roles, kind: "clean" };
+  g.deck.push(...roles);
+  shuffle(g.deck);
+  for (const c of live) c.role = g.deck.pop()!;
+  forget(g, me.id);
+  noteProven(g, me.id, phase.claimedRole);
+  noteHandChanged(g, me.id);
+  const challenger = getPlayer(g, phase.challengerId);
+  return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.`, { kind: "continueAction", act: phase.act });
 }
 
 function reveal(g: Game, me: Player, cardIndex: number): void {
@@ -596,14 +830,28 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     if (phase.defenderId !== me.id) throw new GameError("You aren't being challenged");
     const challenger = getPlayer(g, phase.challengerId);
 
+    if (phase.inverted) {
+      // Only reached when the defender does hold the character they denied.
+      log(g, `${me.name} holds a ${roleName(phase.claimedRole)} and loses the challenge.`);
+      dossierOf(g, me.id).caught += 1;
+      const shown = card.role;
+      revealCard(g, me, cardIndex);
+      // Gave up the other card: the table now knows what the last one is.
+      if (shown !== phase.claimedRole && isAlive(me)) noteHolds(g, me.id, phase.claimedRole);
+      if (checkGameOver(g)) return;
+      log(g, `${ACTIONS[phase.act.type].label} fails. The coins stay in the Alms box.`);
+      return endTurn(g);
+    }
+
     if (card.role === phase.claimedRole) {
       // Proven: shuffle the card back into the Court and draw a replacement.
       log(g, `${me.name} reveals ${roleName(card.role)} and wins the challenge.`);
       noteProven(g, me.id, card.role);
-      g.flash = { id: g.logSeq, playerId: me.id, role: card.role };
+      g.flash = { id: g.logSeq, playerId: me.id, role: card.role, kind: "proof" };
       g.deck.push(card.role);
       shuffle(g.deck);
       card.role = g.deck.pop()!;
+      forget(g, me.id, cardIndex);
       let next: Next;
       if (phase.block) {
         log(g, `${me.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
@@ -648,10 +896,12 @@ function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {
 function revealCard(g: Game, p: Player, i: number) {
   p.cards[i].revealed = true;
   noteLost(g, p.id, p.cards[i].role);
+  forget(g, p.id, i);
   log(g, `${p.name} loses influence: ${roleName(p.cards[i].role)} is revealed.`);
   if (!isAlive(p)) {
     p.coins = 0; // coins return to the Treasury
     log(g, `${p.name} has been exiled.`);
+    announceHouses(g);
   }
 }
 

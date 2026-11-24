@@ -4,9 +4,9 @@
 //
 //   npm run sim            2000 games per table size
 //   npm run sim -- 500     500 games per table size
-import { ACTIONS, type ActionType, type Role } from "../lib/roles";
-import { addBot, applyMove, createGame, isAlive, type Game, type Move, type Player } from "../lib/engine";
-import { chooseMove, fallbackMove, pendingBots, suspicion, trustIn, trustInBlock } from "../lib/bots";
+import { ACTIONS, claimOf, type ActionType, type Role } from "../lib/roles";
+import { addBot, applyMove, createGame, freeForAll, legalTargets, type Game, type Move, type Player } from "../lib/engine";
+import { chooseMove, claimSuspicion, fallbackMove, pendingBots, suspicion, trustInBlock } from "../lib/bots";
 import { legacyMove } from "./legacyBot";
 
 type Brain = (g: Game, p: Player) => Move;
@@ -22,10 +22,10 @@ function probe(bluffRate: number): Brain {
   return (g, me) => {
     const ph = g.phase;
     if (ph.type === "action") {
-      const foes = g.players.filter((p) => p.id !== me.id && isAlive(p));
+      const foes = legalTargets(g, me, "coup");
       const target = foes[Math.floor(Math.random() * foes.length)];
       if (me.coins >= 7) return { type: "action", action: "coup", targetId: target.id };
-      const claims = (["tax", "steal", "exchange", "assassinate"] as ActionType[]).filter((a) => me.coins >= ACTIONS[a].cost);
+      const claims = (["tax", "steal", "consult", "assassinate"] as ActionType[]).filter((a) => me.coins >= ACTIONS[a].cost);
       const honest = claims.filter((a) => hasRole(me, ACTIONS[a].claim!));
       const lies = claims.filter((a) => !hasRole(me, ACTIONS[a].claim!));
       const wantLie = Math.random() < bluffRate;
@@ -56,6 +56,12 @@ function blocksFor(g: Game, me: Player): Role[] {
   return [];
 }
 
+/** Is `p`'s claim behind `action` a lie (for Pilfer: do they hold the Magnate they deny)? */
+function isLie(p: Player, action: ActionType): boolean {
+  const c = claimOf(action)!;
+  return c.inverted ? hasRole(p, c.role) : !hasRole(p, c.role);
+}
+
 /** `npm run sim -- 2000 detail` splits claims by action. */
 const DETAIL = process.argv.includes("detail");
 const ONLY = process.argv.find((a) => a.startsWith("only="))?.slice(5);
@@ -73,9 +79,12 @@ interface Tally {
   /** Bots' estimate that a claim is a bluff (in tenths) against how often it was: [claims, lies]. */
   calib: [number, number][];
   calibBlock: [number, number][];
+  calibPilfer: [number, number][];
+  /** Rose & Thorn: per-game counts. */
+  rt: Record<string, number>;
 }
 
-const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]) });
+const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibPilfer: Array.from({ length: 10 }, () => [0, 0] as [number, number]), rt: {} });
 const bump = (o: Record<string, number>, k: string, by = 1) => (o[k] = (o[k] ?? 0) + by);
 
 function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
@@ -112,12 +121,16 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
     // What the responding bots make of a claim, against the truth of it.
     if (ph.type === "respondAction" && ph.challengeAllowed && ph.awaiting.includes(p.id) && kind === "bot") {
       const actor = g.players.find((x) => x.id === ph.act.actorId)!;
-      const role = ACTIONS[ph.act.type].claim!;
-      const est = suspicion(g, p, actor, role, trustIn(g, ph.act));
-      const b = t.calib[Math.min(9, Math.floor(est * 10))];
+      const est = claimSuspicion(g, p, ph.act);
+      const b = (ph.act.type === "pilfer" ? t.calibPilfer : t.calib)[Math.min(9, Math.floor(est * 10))];
       b[0]++;
-      if (!hasRole(actor, role)) b[1]++;
+      if (isLie(actor, ph.act.type)) b[1]++;
     }
+    if (ph.type === "action") {
+      bump(t.rt, "turns");
+      if (freeForAll(g)) bump(t.rt, "ffaTurns");
+    }
+    if (ph.type === "examine" && move.type === "examine") bump(t.rt, move.swap ? "questionSwap" : "questionLeave");
     if (ph.type === "respondBlock" && ph.act.actorId === p.id && kind === "bot") {
       const blocker = g.players.find((x) => x.id === ph.block.blockerId)!;
       const est = suspicion(g, p, blocker, ph.block.role, trustInBlock(g, ph.act, blocker));
@@ -147,11 +160,14 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
     if (move.type === "action") {
       t.turns++;
       bump(t.actions, `${kind}:${move.action}`);
-      const claim = ACTIONS[move.action].claim;
+      bump(t.rt, move.action);
+      if (ACTIONS[move.action].toAlms) bump(t.rt, "almsIn", ACTIONS[move.action].cost);
+      const claim = claimOf(move.action);
       open = null;
       if (claim) {
-        const lie = hasRole(p, claim) ? 0 : 1;
-        const key = DETAIL ? `${kind} ${move.action}` : `${kind} action`;
+        const lie = isLie(p, move.action) ? 1 : 0;
+        // Pilfer is always reported on its own line.
+        const key = DETAIL || move.action === "pilfer" ? `${kind} ${move.action}` : `${kind} action`;
         const c = (t.claims[key] ??= { made: [0, 0], called: [0, 0] });
         c.made[lie]++;
         open = { by: key, lie };
@@ -187,6 +203,16 @@ function report(title: string, t: Tally) {
     console.log(`  bots' bluff estimate vs truth: ${t.calib.map((b, i) => (b[0] > 20 ? `${i * 10}s:${pct(b[1], b[0])}(${b[0]})` : "")).filter(Boolean).join("  ")}`);
   if (t.calibBlock.some((b) => b[0]))
     console.log(`  ...for blocks of their own action:  ${t.calibBlock.map((b, i) => (b[0] > 20 ? `${i * 10}s:${pct(b[1], b[0])}(${b[0]})` : "")).filter(Boolean).join("  ")}`);
+  if (t.calibPilfer.some((b) => b[0]))
+    console.log(`  ...for Pilfer (lie = holds a Magnate): ${t.calibPilfer.map((b, i) => (b[0] > 10 ? `${i * 10}s:${pct(b[1], b[0])}(${b[0]})` : "")).filter(Boolean).join("  ")}`);
+  const r = t.rt;
+  const per = (k: string) => ((r[k] ?? 0) / Math.max(1, t.games)).toFixed(2);
+  const asked = (r.questionSwap ?? 0) + (r.questionLeave ?? 0);
+  console.log(
+    `  rose & thorn per game: defect ${per("defect")}, sway ${per("sway")}, coins into Alms ${per("almsIn")}, pilfer ${per("pilfer")}, ` +
+      `question ${per("question")} (forced swap ${pct(r.questionSwap ?? 0, asked)} of looks), consult ${per("consult")}; ` +
+      `free-for-all ${pct(r.ffaTurns ?? 0, r.turns ?? 0)} of turns`,
+  );
   const kinds = Object.keys(t.seats);
   if (kinds.length > 1)
     console.log(`  wins per seat: ${kinds.map((k) => `${k} ${pct(t.wins[k] ?? 0, t.seats[k])}`).join(", ")}  (even = ${pct(1, Object.values(t.seats).reduce((a, b) => a + b, 0) / t.games)})`);
