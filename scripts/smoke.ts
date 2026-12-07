@@ -4,10 +4,13 @@
 //
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
+//   npm run smoke -- http://localhost:3111 3 twins   (and play that variant)
 //   npm run smoke -- http://localhost:3111 3 sealed-coups      (in that variant; default base)
 import type { Move } from "../lib/engine";
 import { costOf } from "../lib/rules";
 import { hasSealRule } from "../lib/variants/coups";
+import { ACTIONS } from "../lib/roles";
+import { pairProof } from "../lib/variants/twins";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -42,7 +45,9 @@ function myMove(v: GameView): Move | null {
         if (v.you.actions.includes("coup") && me.coins < costOf(v, "coup", me))
           throw new Error(`Coup offered at ${me.coins} coins but it costs ${costOf(v, "coup", me)}`);
       }
-      const action = any(v.you.actions);
+      // Lean on the pair powers (Twins) so a short game exercises them.
+      const pairs = v.you.actions.filter((a) => ACTIONS[a].pair);
+      const action = pairs.length && Math.random() < 0.4 ? any(pairs) : any(v.you.actions);
       const foes = v.players.filter((p) => p.alive && p.id !== me.id);
       return { type: "action", action, targetId: any(foes).id };
     }
@@ -56,7 +61,9 @@ function myMove(v: GameView): Move | null {
     }
     case "challengeDefense": {
       if (ph.defenderId !== me.id) return null;
-      const proof = me.cards.findIndex((c) => !c.revealed && c.role && (ph.anyOf ?? [ph.claimedRole]).includes(c.role));
+      const roles = ph.anyOf ?? [ph.claimedRole];
+      // A pair is proven only by holding both copies; then either one may be picked.
+      const proof = ph.pair && !pairProof(me.cards, roles).length ? -1 : me.cards.findIndex((c) => !c.revealed && c.role && roles.includes(c.role));
       return { type: "reveal", cardIndex: proof >= 0 ? proof : firstLive };
     }
     case "loseInfluence":
@@ -104,7 +111,8 @@ async function main() {
     for (const p of v.players) if (!Array.isArray(p.claimed)) throw new Error(`${p.name} has no claimed row`);
     console.log(`  ${v.log.filter((e) => /collects a bounty of/.test(e.text)).length} bounties in the last ${v.log.length} log lines`);
   }
-  console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
+  const pairLines = v.log.filter((e) => /claims two |claiming two |reveals two |Bulwark/.test(e.text)).length;
+  console.log(`finished: ${winner.name} won after ${moves} moves from the human seat (${v.variant}; ${pairLines} pair log lines in the last ${v.log.length})`);
 }
 
 main().catch((e) => {

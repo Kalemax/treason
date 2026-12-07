@@ -6,6 +6,8 @@ import { variantOf, type VariantId } from "@/lib/variant";
 import { shadeReferenceEffect } from "@/lib/variants/shade";
 import { bountyFor } from "@/lib/variants/bounty";
 import { coupEntry } from "@/lib/variants/coups";
+import { playsTwins } from "@/lib/variants/twins";
+import { PairReference } from "./variants/Twins";
 
 interface Entry {
   role?: Role;
@@ -119,6 +121,7 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
           <Row key={e.action + (e.role ?? "")} e={e.role === "shade" ? { ...e, effect: shadeReferenceEffect({ variant }) ?? e.effect } : e} />
         ))}
       </ul>
+      {playsTwins({ variant }) && <PairReference />}
     </section>
   );
 }

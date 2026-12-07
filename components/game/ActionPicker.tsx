@@ -6,7 +6,9 @@ import { costOf } from "@/lib/rules";
 import { coupEffect } from "@/lib/variants/coups";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { shadePickerEffect } from "@/lib/variants/shade";
+import { pairName, playsTwins } from "@/lib/variants/twins";
 import { roleStyle, type Send } from "./shared";
+import { PairActions, PairMark, pairEffect } from "./variants/Twins";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
@@ -28,6 +30,8 @@ function actionEffect(a: ActionType, view: GameView, me: PublicPlayer): string {
       return "Take 2 from a player";
     case "exchange":
       return "Swap with the Court";
+    default:
+      return pairEffect(a);
   }
 }
 
@@ -99,11 +103,14 @@ export function ActionPicker({
       <div key="targeting" className="prompt prompt-targeting" style={info.claim ? roleStyle(info.claim) : undefined}>
         <p className="prompt-eyebrow">Your turn</p>
         <div className="target-head">
-          <span className="target-mark">{info.claim ? <RoleAvatar role={info.claim} size={52} /> : <GeneralIcon action={targeting} />}</span>
+          <span className="target-mark">
+            {info.claim && info.pair ? <PairMark role={info.claim} size={40} /> : info.claim ? <RoleAvatar role={info.claim} size={52} /> : <GeneralIcon action={targeting} />}
+          </span>
           <div className="target-text">
             <h3 className="prompt-title">
               {info.label}: choose a target
             </h3>
+            {info.pair && info.claim && <p className="target-claim">Claiming {pairName(info.claim)}</p>}
             <p className="target-hint">
               <svg viewBox="0 0 16 16" className="nudge-up" aria-hidden="true">
                 <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -170,6 +177,7 @@ export function ActionPicker({
           <span>claim a character</span>
         </div>
         <div className="action-grid character-grid">{CHARACTER_ACTIONS.map(tile)}</div>
+        {playsTwins(view) && <PairActions me={me} allowed={allowed} mustCoup={mustCoup} busy={busy} choose={choose} />}
       </div>
     </div>
   );

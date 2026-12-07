@@ -26,6 +26,14 @@ export interface Dossier {
   caught: number;
   /** Times this player was challenged and proved the claim. */
   proven: number;
+  /**
+   * Twins: pair claims (two of a character) that went unchallenged since the hand last changed,
+   * and characters this player was caught claiming two of (they may still hold one).
+   */
+  pairStood?: Partial<Record<Role, number>>;
+  noPair?: Partial<Record<Role, boolean>>;
+  /** Twins: swapped cards with the Court and has made no claim since, so any pair is fresh. */
+  swapped?: boolean;
 }
 
 interface HasDossiers {
@@ -57,13 +65,21 @@ export function noteChallenge(g: HasDossiers, playerId: string) {
   dossierOf(g, playerId).challenged += 1;
 }
 
-/** A claim went through without anyone challenging it. */
-export function noteStood(g: HasDossiers, playerId: string, role: Role) {
+/** A claim (of two, if `pair`) went through without anyone challenging it. */
+export function noteStood(g: HasDossiers, playerId: string, role: Role, pair = false) {
   const d = dossierOf(g, playerId);
   const times = d.stood[role] ?? 0;
   d.stood[role] = times + 1;
+  if (d.swapped) d.swapped = false;
   // The first unchallenged claim says the most; repeating it adds a little each time.
   nudge(d, role, times === 0 ? 0.8 : 0.3);
+  if (pair) {
+    // Two of them: at least as telling as claiming one, and a bolder story to keep up.
+    nudge(d, role, 0.4);
+    d.pairStood ??= {};
+    d.pairStood[role] = (d.pairStood[role] ?? 0) + 1;
+    if (d.noPair) delete d.noPair[role];
+  }
 }
 
 /**
@@ -99,17 +115,30 @@ function narrowAny(d: Dossier, roles: Role[]) {
 export function noteProven(g: HasDossiers, playerId: string, role: Role) {
   const d = dossierOf(g, playerId);
   d.proven += 1;
+  if (d.swapped) d.swapped = false;
   delete d.lean[role];
   delete d.stood[role];
   dropAny(d, [role]);
+  if (d.pairStood) delete d.pairStood[role];
   // The replacement card could be anything, including a character they were known to lack.
   for (const r of Object.keys(d.lean) as Role[]) if ((d.lean[r] ?? 0) < 0) d.lean[r] = (d.lean[r] ?? 0) * 0.6;
 }
 
-/** Challenged and could not prove it: they hold none of `roles` (a block can claim several). */
-export function noteCaught(g: HasDossiers, playerId: string, roles: Role | Role[]) {
+/**
+ * Challenged and could not prove it: they hold none of `roles` (a block can claim several). A
+ * failed pair claim (Twins) says only that they do not hold two: the single read is left alone.
+ */
+export function noteCaught(g: HasDossiers, playerId: string, roles: Role | Role[], pair = false) {
   const d = dossierOf(g, playerId);
   d.caught += 1;
+  if (d.swapped) d.swapped = false;
+  if (pair) {
+    for (const role of Array.isArray(roles) ? roles : [roles]) {
+      if (d.pairStood) delete d.pairStood[role];
+      (d.noPair ??= {})[role] = true;
+    }
+    return;
+  }
   for (const role of Array.isArray(roles) ? roles : [roles]) {
     d.lean[role] = LEAN_MIN;
     delete d.stood[role];
@@ -136,6 +165,10 @@ export function noteHandChanged(g: HasDossiers, playerId: string) {
   for (const r of Object.keys(d.lean) as Role[]) d.lean[r] = (d.lean[r] ?? 0) * 0.35;
   d.stood = {};
   delete d.stoodAny;
+  // Twins: any pair story is over, and a pair is newly plausible.
+  if (d.pairStood) d.pairStood = {};
+  if (d.noPair) d.noPair = {};
+  d.swapped = true;
 }
 
 /** Lost a card face up. If they had been claiming it, that claim is now accounted for. */
@@ -144,4 +177,6 @@ export function noteLost(g: HasDossiers, playerId: string, role: Role) {
   if ((d.lean[role] ?? 0) > 0) delete d.lean[role];
   delete d.stood[role];
   dropAny(d, [role]);
+  // With one card left no pair is possible.
+  if (d.pairStood) d.pairStood = {};
 }
