@@ -30,6 +30,11 @@ function decisionKey(v: GameView): string | null {
       return ph.playerId === me ? `lose|${ph.reason}` : null;
     case "exchange":
       return ph.act.actorId === me ? "exchange" : null;
+    // The Rival Court
+    case "masquerade":
+      return ph.act.actorId === me ? "masquerade" : null;
+    case "antidote":
+      return ph.playerId === me ? `antidote|${v.version}` : null;
     default:
       return null;
   }

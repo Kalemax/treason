@@ -1,5 +1,6 @@
-import type { CSSProperties } from "react";
+import { useContext, type CSSProperties } from "react";
 import { ROLES, type Role } from "@/lib/roles";
+import { CardTextContext } from "./CardText";
 import { PORTRAITS } from "./portraits";
 
 /** Small heater-shield glyph, drawn in currentColor. */
@@ -72,7 +73,9 @@ function FrameOrnaments() {
  * the rules text is dropped and the portrait fills the card.
  */
 export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
-  const r = ROLES[role];
+  const info = ROLES[role];
+  // A variant may word the rules differently (see CardText.tsx).
+  const r = { ...info, ...(useContext(CardTextContext)?.(role) ?? {}) };
   const Portrait = PORTRAITS[role];
   const rules = [r.action, r.block].filter(Boolean).join(" ");
   const onlyBlock = !r.action && !!r.block;
@@ -80,6 +83,7 @@ export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
     <div
       className={`cardface${dim ? " dim" : ""}`}
       data-role={role}
+      data-long={r.name.length > 8 ? "" : undefined}
       role="img"
       aria-label={`${r.name}, ${r.epithet}. ${rules}`}
       style={{ ["--role"]: r.color, ["--role-accent"]: r.accent } as CSSProperties}

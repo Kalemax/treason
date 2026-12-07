@@ -286,3 +286,25 @@
   font-size: 0.74rem;
   line-height: 1.4;
 }
+
+/* ---------- The Rival Court: which seat a character holds, and the seat rule for blocks ---------- */
+
+.ref-seat {
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border: 1px solid rgba(107, 90, 72, 0.4);
+}
+
+.ref-house.ref-seats {
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.6rem;
+}
+
+.ref-seats b {
+  color: color-mix(in srgb, var(--gold-3) 70%, var(--ink));
+}

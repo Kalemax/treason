@@ -3,6 +3,9 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { variantOf, type VariantId } from "@/lib/variant";
+import { courtRoles } from "@/lib/rules";
+import { isRivalCourt, SEAT_INFO, SEAT_OF } from "@/lib/variants/rivalCourt";
+import { rivalCharacterEntries, rivalGeneralEntries, RivalSeatsNote } from "./variants/RivalCourt";
 
 interface Entry {
   role?: Role;
@@ -31,13 +34,15 @@ const CHARACTERS: Entry[] = [
   { role: "warden", action: "No action", blocks: "assassination" },
 ];
 
-function Row({ e }: { e: Entry }) {
+function Row({ e, seat }: { e: Entry; seat?: boolean }) {
   const info = e.role ? ROLES[e.role] : undefined;
+  // The Rival Court: which seat the character holds.
+  const seatName = seat && e.role && SEAT_OF[e.role] ? SEAT_INFO[SEAT_OF[e.role]!].name : null;
   const style = info
     ? ({ "--role": info.color, "--role-accent": info.accent } as CSSProperties)
     : undefined;
   return (
-    <li className={`ref-row${info ? " is-role" : ""}${e.role === "warden" ? " no-action" : ""}`} style={style}>
+    <li className={`ref-row${info ? " is-role" : ""}${e.action === "No action" ? " no-action" : ""}`} style={style}>
       <span className="ref-medal" aria-hidden={!!e.role}>
         {e.role ? <RoleAvatar role={e.role} size={36} /> : <b>{e.badge}</b>}
       </span>
@@ -45,6 +50,7 @@ function Row({ e }: { e: Entry }) {
         <div className="ref-head">
           <span className="ref-action">{e.action}</span>
           {info && <span className="ref-char">{info.name}</span>}
+          {seatName && <span className="ref-seat">{seatName}</span>}
           {e.cost && <span className="ref-cost">{e.cost}</span>}
         </div>
         <div className="ref-detail">
@@ -69,8 +75,13 @@ function Row({ e }: { e: Entry }) {
 }
 
 /** The rules at a glance: every action, its effect, and what counters it. */
-export function ReferenceChart({ variant }: { variant: VariantId }) {
+export function ReferenceChart({ variant, court }: { variant: VariantId; court?: Role[] }) {
   const VARIANT = variantOf({ variant });
+  // The Rival Court: the rows follow the court in play.
+  const rivals = isRivalCourt({ variant });
+  const inPlay = courtRoles({ variant, court });
+  const general = rivals ? rivalGeneralEntries(inPlay) : GENERAL;
+  const characters = rivals ? rivalCharacterEntries(inPlay) : CHARACTERS;
   return (
     <section className="reference-card" aria-label="Rules reference">
       <header className="ref-title">
@@ -87,18 +98,19 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
               <li key={r}>{r}</li>
             ))}
           </ul>
+          {rivals && <RivalSeatsNote />}
         </>
       )}
       <h3 className="ref-group">Anyone may</h3>
       <ul className="ref-list">
-        {GENERAL.map((e) => (
+        {general.map((e) => (
           <Row key={e.action} e={e} />
         ))}
       </ul>
-      <h3 className="ref-group">By character</h3>
+      <h3 className="ref-group">{rivals ? "In this Court" : "By character"}</h3>
       <ul className="ref-list">
-        {CHARACTERS.map((e) => (
-          <Row key={e.action + (e.role ?? "")} e={e} />
+        {characters.map((e) => (
+          <Row key={e.action + (e.role ?? "")} e={e} seat={rivals} />
         ))}
       </ul>
     </section>
@@ -108,7 +120,7 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
 const HIDE_KEY = "treason:hideReference";
 
 /** The chart as it sits in the table sidebar: shown by default, can be tucked away. */
-export function ReferencePanel({ variant }: { variant: VariantId }) {
+export function ReferencePanel({ variant, court }: { variant: VariantId; court?: Role[] }) {
   const [open, setOpen] = useState(true);
   useEffect(() => {
     try {
@@ -132,13 +144,13 @@ export function ReferencePanel({ variant }: { variant: VariantId }) {
       <button className="btn tiny ghost reference-toggle" onClick={toggle} aria-expanded={open}>
         {open ? "Hide" : "Show"} reference
       </button>
-      {open && <ReferenceChart variant={variant} />}
+      {open && <ReferenceChart variant={variant} court={court} />}
     </div>
   );
 }
 
 /** The chart as a dismissible sheet, opened from the top bar on screens too narrow for the sidebar. */
-export function ReferenceSheet({ variant, onClose }: { variant: VariantId; onClose: () => void }) {
+export function ReferenceSheet({ variant, court, onClose }: { variant: VariantId; court?: Role[]; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -147,7 +159,7 @@ export function ReferenceSheet({ variant, onClose }: { variant: VariantId; onClo
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal reference-sheet" onClick={(e) => e.stopPropagation()}>
-        <ReferenceChart variant={variant} />
+        <ReferenceChart variant={variant} court={court} />
       </div>
     </div>
   );

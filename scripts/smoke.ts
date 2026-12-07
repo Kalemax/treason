@@ -4,11 +4,16 @@
 //
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
+//   npm run smoke -- http://localhost:3111 3 rival-court rivals   (a variant; for rival-court, a
+//                                                                 court: rivals | classic | random)
 import type { Move } from "../lib/engine";
+import { CLASSIC_COURT, RIVAL_COURT } from "../lib/variants/rivalCourt";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
 const bots = Number(process.argv[3] ?? 2);
+const variant = process.argv[4] ?? "base";
+const court = { rivals: RIVAL_COURT, classic: CLASSIC_COURT }[process.argv[5] ?? "random"];
 
 async function call<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const res = await fetch(base + path, {
@@ -32,7 +37,7 @@ function myMove(v: GameView): Move | null {
     case "action": {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
       const action = any(v.you.actions);
-      const foes = v.players.filter((p) => p.alive && p.id !== me.id);
+      const foes = v.players.filter((p) => p.alive && p.id !== me.id && !(action === "poison" && p.poisoned));
       return { type: "action", action, targetId: any(foes).id };
     }
     case "respondAction":
@@ -52,14 +57,19 @@ function myMove(v: GameView): Move | null {
       return ph.playerId === me.id ? { type: "reveal", cardIndex: firstLive } : null;
     case "exchange":
       return ph.act.actorId === me.id ? { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) } : null;
+    case "masquerade":
+      return ph.act.actorId === me.id ? { type: "give", cardIndex: firstLive } : null;
+    case "antidote":
+      return ph.playerId === me.id ? { type: "antidote", pay: Math.random() < 0.7 } : null;
     default:
       return null;
   }
 }
 
 async function main() {
-  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke" });
+  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke", variant });
   const act = (move: Move) => call<GameView>(`/api/games/${seat.code}/act`, seat.token, move);
+  if (variant === "rival-court" && court) await act({ type: "court", court });
   for (let i = 0; i < bots; i++) await act({ type: "addBot" });
   let v = await act({ type: "start" });
   console.log(`game ${seat.code}: ${v.players.map((p) => p.name).join(", ")}`);

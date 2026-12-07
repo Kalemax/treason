@@ -2,7 +2,9 @@
 import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
+import type { Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { KnownCard, PoisonBadge } from "./variants/RivalCourt";
 
 /** What a player is doing in the pending action, if anything. */
 export type SeatRole = "acting" | "targeted" | "blocking" | "challenging" | "losing" | "winner";
@@ -66,6 +68,7 @@ export function PlayerSeat({
   index = 0,
   role,
   dimmed = false,
+  known,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -81,6 +84,8 @@ export function PlayerSeat({
   role?: SeatRole;
   /** Fade the seat back (e.g. not a legal target). */
   dimmed?: boolean;
+  /** The Rival Court: cards of theirs you privately know (you handed them over), by card index. */
+  known?: Map<number, Role>;
 }) {
   const content = (
     <>
@@ -100,6 +105,7 @@ export function PlayerSeat({
             {p.isBot && <span className="badge bot">bot</span>}
             {isHost && <span className="badge">host</span>}
             {!p.alive && <span className="badge danger">{p.left ? "left" : "exiled"}</span>}
+            {p.poisoned && p.alive && <PoisonBadge />}
             {waiting && (
               <span className="seat-deciding" aria-label="deciding">
                 <i />
@@ -113,9 +119,11 @@ export function PlayerSeat({
       <div className="seat-hand">
         <Coins n={p.coins} size="sm" />
         <div className="seat-cards">
-          {p.cards.map((c, i) => (
-            <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />
-          ))}
+          {p.cards.map((c, i) => {
+            const k = !c.revealed && !c.role ? known?.get(i) : undefined;
+            if (k) return <KnownCard key={i} role={k} />;
+            return <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />;
+          })}
         </div>
       </div>
       {targetable && <span className="seat-target-cue">Choose</span>}
@@ -129,6 +137,7 @@ export function PlayerSeat({
     waiting && "waiting",
     role && `role-${role}`,
     dimmed && "dimmed",
+    p.poisoned && p.alive && "is-poisoned",
   ]
     .filter(Boolean)
     .join(" ");

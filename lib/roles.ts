@@ -1,7 +1,18 @@
 // Character and action definitions. To experiment with rules or add new
 // characters, start here: the engine reads everything it needs from these tables.
 
-export type Role = "magnate" | "shade" | "corsair" | "envoy" | "warden";
+export type Role =
+  | "magnate"
+  | "shade"
+  | "corsair"
+  | "envoy"
+  | "warden"
+  // The Rival Court's rivals (lib/variants/rivalCourt.ts); only ever dealt in that variant.
+  | "usurer"
+  | "poisoner"
+  | "castellan"
+  | "brigand"
+  | "changeling";
 
 export type ActionType =
   | "income"
@@ -10,7 +21,13 @@ export type ActionType =
   | "tax"
   | "assassinate"
   | "steal"
-  | "exchange";
+  | "exchange"
+  // The Rival Court's character actions (lib/variants/rivalCourt.ts).
+  | "collect"
+  | "poison"
+  | "waylay"
+  | "masquerade"
+  | "masqueradeCourt";
 
 export interface RoleInfo {
   name: string;
@@ -60,6 +77,46 @@ export const ROLES: Record<Role, RoleInfo> = {
     block: "Blocks assassination.",
     color: "#7a1730",
     accent: "#e9e3d6",
+  },
+  // ---- The Rival Court (variant "rival-court"). The numbers are in lib/variants/rivalCourt.ts. ----
+  usurer: {
+    name: "Usurer",
+    epithet: "Profits from Ruin",
+    action: "Collect: take 2 coins, +1 per lost card on the table (max 5).",
+    block: "Blocks Foreign Aid.",
+    color: "#1f3d3a",
+    accent: "#e0915a",
+  },
+  poisoner: {
+    name: "Poisoner",
+    epithet: "Slow Cup",
+    action: "Poison: pay 2. On their next turn the target pays 3 or loses an influence.",
+    color: "#4a1040",
+    accent: "#7dffb0",
+  },
+  castellan: {
+    name: "Castellan",
+    epithet: "Keeper of the Gate",
+    action: "Ransom: pay 4 to turn away a Coup.",
+    block: "Blocks killing.",
+    color: "#3b4654",
+    accent: "#ffb347",
+  },
+  brigand: {
+    name: "Brigand",
+    epithet: "Terror of the King's Road",
+    action: "Waylay: take half a player's coins, rounded up (max 4).",
+    block: "Blocks theft.",
+    color: "#3a2a1a",
+    accent: "#ff7a45",
+  },
+  changeling: {
+    name: "Changeling",
+    epithet: "Face of Many",
+    action: "Masquerade: trade one of your cards for a random one of a player's, or of the Court's.",
+    block: "Blocks theft.",
+    color: "#2a2f6b",
+    accent: "#ff8ad8",
   },
 };
 
@@ -117,6 +174,12 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: [],
     blockers: "none",
   },
+  // ---- The Rival Court. Who blocks these goes by seat (lib/variants/rivalCourt.ts). ----
+  collect: { label: "Collect", cost: 0, needsTarget: false, claim: "usurer", blockedBy: [], blockers: "none" },
+  poison: { label: "Poison", cost: 2, needsTarget: true, claim: "poisoner", blockedBy: [], blockers: "target" },
+  waylay: { label: "Waylay", cost: 0, needsTarget: true, claim: "brigand", blockedBy: [], blockers: "target" },
+  masquerade: { label: "Masquerade", cost: 0, needsTarget: true, claim: "changeling", blockedBy: [], blockers: "none" },
+  masqueradeCourt: { label: "Masquerade", cost: 0, needsTarget: false, claim: "changeling", blockedBy: [], blockers: "none" },
 };
 
 export const ACTION_ORDER: ActionType[] = [

@@ -7,6 +7,8 @@ import type { GameView, PublicPlayer } from "@/lib/view";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
 import { playerName, roleStyle, type Send } from "./shared";
+import { RivalPhasePrompt, rivalActPhrase, rivalStakes } from "./variants/RivalCourt";
+import { RANSOM_PRICE } from "@/lib/variants/rivalCourt";
 
 /** Three gently pulsing dots: someone is thinking. */
 function Dots() {
@@ -123,6 +125,8 @@ function actPhrase(act: Act, who: (id?: string | null) => ReactNode): ReactNode 
       return <>against {who(act.targetId)}</>;
     case "income":
       return <>1 coin</>;
+    default:
+      return rivalActPhrase(act, who);
   }
 }
 
@@ -186,11 +190,14 @@ export function Prompt({
       const blockStage = !phase.challengeAllowed;
       const iAmActor = act.actorId === view.youId;
       const targetIsMe = !!act.targetId && act.targetId === view.youId;
+      // The Rival Court: a Coup waiting on its target is a chance to pay a Castellan's Ransom.
+      const ransom = act.type === "coup";
 
       let stakes: string | null = null;
       if (mine && you) {
         if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
+        else if (rivalStakes(act, me)) stakes = rivalStakes(act, me);
         else if (!you.canChallenge && you.blockOptions.length) stakes = `Only a ${claimNames(you.blockOptions)} can stop it.`;
       }
 
@@ -201,12 +208,18 @@ export function Prompt({
           eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim ? "A claim" : "An action"}
           modifier={targetIsMe ? "is-target" : undefined}
           actor={who(act.actorId, true)}
-          verb={claim ? (iAmActor ? "claim" : "claims") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
+          verb={claim ? (iAmActor ? "claim" : "claims") : ransom ? (iAmActor ? "launch" : "launches") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
           rest={actPhrase(act, (id) => who(id))}
         >
           {blockStage && act.targetId && (
             <p className="claim-note">
-              The claim stands. {who(act.targetId, true)} may still block.
+              {ransom ? (
+                <>
+                  {who(act.targetId, true)} {targetIsMe ? "have" : "has"} the coins to pay a ransom.
+                </>
+              ) : (
+                <>The claim stands. {who(act.targetId, true)} may still block.</>
+              )}
             </p>
           )}
           {mine && you ? (
@@ -235,12 +248,12 @@ export function Prompt({
                       ))}
                     </span>
                     <span className="block-text">
-                      Block <small>as {claimNames(you.blockOptions)}</small>
+                      {ransom ? `Pay ${RANSOM_PRICE} ransom` : "Block"} <small>{ransom ? "claim" : "as"} {claimNames(you.blockOptions)}</small>
                     </span>
                   </button>
                 )}
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
-                  Allow
+                  {ransom ? "Take the Coup" : "Allow"}
                 </button>
               </div>
               <WaitingOn names={others(phase.awaiting)} label="Also waiting on" />
@@ -267,7 +280,8 @@ export function Prompt({
           verb={blockerIsMe ? "claim" : "claims"}
           rest={
             <>
-              to block {actorIsMe ? <span className="is-you">your</span> : <>{who(phase.act.actorId)}&apos;s</>} {ACTIONS[phase.act.type].label}
+              {phase.act.type === "coup" ? <>to ransom {RANSOM_PRICE} coins against </> : <>to block </>}
+              {actorIsMe ? <span className="is-you">your</span> : <>{who(phase.act.actorId)}&apos;s</>} {ACTIONS[phase.act.type].label}
             </>
           }
         >
@@ -281,7 +295,7 @@ export function Prompt({
                   Challenge
                 </button>
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
-                  Allow block
+                  {phase.act.type === "coup" ? "Allow ransom" : "Allow block"}
                 </button>
               </div>
               <WaitingOn names={others(phase.awaiting)} label="Also waiting on" />
@@ -349,6 +363,10 @@ export function Prompt({
           )}
         </div>
       );
+
+    case "antidote":
+    case "masquerade":
+      return <RivalPhasePrompt view={view} me={me} send={send} busy={busy} />;
 
     case "exchange":
       if (me?.id === phase.act.actorId && phase.options)

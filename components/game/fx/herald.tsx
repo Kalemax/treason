@@ -1,6 +1,7 @@
 "use client";
 import type { CSSProperties, ReactNode } from "react";
 import { ALL_ROLES, ROLES } from "@/lib/roles";
+import { RIVAL_COURT } from "@/lib/variants/rivalCourt";
 import type { Sfx } from "@/lib/sfx";
 
 /** What kind of event a log line describes: picks the icon and the sound. */
@@ -28,15 +29,15 @@ export interface HeraldEntry {
 export function classify(text: string): HeraldKind {
   if (/ wins!$/.test(text)) return "win";
   if (/has been exiled/.test(text)) return "exile";
-  if (/loses influence|cannot prove/.test(text)) return "lost";
+  if (/loses influence|cannot prove|cannot pay for|refuses the antidote/.test(text)) return "lost";
   if (/reveals .* wins the challenge/.test(text)) return "reveal";
   if (/ challenges /.test(text)) return "challenge";
-  if (/ blocks |block stands|block fails/.test(text)) return "block";
-  if (/\(\+\d\)|steals \d/.test(text)) return "gain";
-  if (/Foreign Aid|Tax|steal from/.test(text)) return "coins";
-  if (/assassinate|Coup/.test(text)) return "blade";
-  if (/exchange/i.test(text)) return "exchange";
-  if (/game begins/.test(text)) return "start";
+  if (/ blocks |block stands|block fails|ransom/.test(text)) return "block";
+  if (/\(\+\d\)|steals \d|waylays .* takes [1-9]/.test(text)) return "gain";
+  if (/Foreign Aid|Tax|steal from|to Collect|to waylay|for the antidote/.test(text)) return "coins";
+  if (/assassinate|Coup|poison/.test(text)) return "blade";
+  if (/exchange|masquerade|trades a card/i.test(text)) return "exchange";
+  if (/game begins|^The Court:/.test(text)) return "start";
   return "info";
 }
 
@@ -52,7 +53,9 @@ export const KIND_SOUND: Partial<Record<HeraldKind, Sfx>> = {
   start: "flip",
 };
 
-const ROLE_BY_NAME = new Map(ALL_ROLES.map((r) => [ROLES[r].name, r]));
+// The Rival Court's rivals are named in its log lines too.
+const NAMED_ROLES = [...ALL_ROLES, ...RIVAL_COURT];
+const ROLE_BY_NAME = new Map(NAMED_ROLES.map((r) => [ROLES[r].name, r]));
 
 function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -60,7 +63,7 @@ function escapeRe(s: string) {
 
 /** Splits a log line into text, tinted character names and emphasised player names. */
 export function richText(text: string, playerNames: string[]): ReactNode[] {
-  const roleNames = ALL_ROLES.map((r) => ROLES[r].name);
+  const roleNames = NAMED_ROLES.map((r) => ROLES[r].name);
   const names = [...new Set(playerNames.filter(Boolean))].sort((a, b) => b.length - a.length);
   const all = [...roleNames, ...names].map(escapeRe);
   if (!all.length) return [text];

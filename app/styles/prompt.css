@@ -1227,3 +1227,50 @@
     text-overflow: clip;
   }
 }
+
+/* ---------- The Rival Court: antidote at turn start, Masquerade card choice ---------- */
+
+.prompt-antidote,
+.prompt-masquerade {
+  --prompt-glow: var(--role-accent);
+}
+
+.prompt-antidote.is-me,
+.prompt-masquerade.is-me {
+  border-color: color-mix(in srgb, var(--role-accent) 65%, var(--gold));
+}
+
+.antidote-mark {
+  display: inline-flex;
+  margin-bottom: 0.2rem;
+}
+
+.prompt-antidote .respond-btn {
+  max-width: 15rem;
+}
+
+/* Five character actions (the Changeling's two Masquerades): three above, two wider below. */
+.character-grid[data-count="5"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.character-grid[data-count="5"] > * {
+  grid-column: span 2;
+}
+
+.character-grid[data-count="5"] > :nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+@container prompt (max-width: 520px) {
+  .character-grid[data-count="5"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .character-grid[data-count="5"] > *,
+  .character-grid[data-count="5"] > :nth-child(n + 4) {
+    grid-column: auto;
+  }
+  .character-grid[data-count="5"] > :last-child {
+    grid-column: span 2;
+  }
+}

@@ -102,11 +102,15 @@ export function noteDeclinedBlock(g: HasDossiers, playerId: string, roles: Role[
   }
 }
 
-/** Swapped cards with the Court: older reads are worth much less. */
-export function noteHandChanged(g: HasDossiers, playerId: string) {
+/**
+ * Swapped cards with the Court: older reads are worth much less. `keep` is how much of each read
+ * survives; a Masquerade (The Rival Court) changes only one card, so it keeps more than an
+ * Exchange does and leaves the player's story (what they have claimed unchallenged) standing.
+ */
+export function noteHandChanged(g: HasDossiers, playerId: string, keep = 0.35) {
   const d = dossierOf(g, playerId);
-  for (const r of Object.keys(d.lean) as Role[]) d.lean[r] = (d.lean[r] ?? 0) * 0.35;
-  d.stood = {};
+  for (const r of Object.keys(d.lean) as Role[]) d.lean[r] = (d.lean[r] ?? 0) * keep;
+  if (keep < 0.5) d.stood = {};
 }
 
 /** Lost a card face up. If they had been claiming it, that claim is now accounted for. */

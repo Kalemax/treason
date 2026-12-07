@@ -3,7 +3,9 @@ import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
 import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { isRivalCourt } from "@/lib/variants/rivalCourt";
 import { roleStyle, type Send } from "./shared";
+import { rivalActionShort, rivalCharacterActions } from "./variants/RivalCourt";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
@@ -25,6 +27,8 @@ function actionEffect(a: ActionType): string {
       return "Take 2 from a player";
     case "exchange":
       return "Swap with the Court";
+    default:
+      return rivalActionShort(a);
   }
 }
 
@@ -83,6 +87,8 @@ export function ActionPicker({
 }) {
   const allowed = view.you?.actions ?? [];
   const mustCoup = me.coins >= MUST_COUP_AT;
+  const rivals = isRivalCourt(view);
+  const characterActions = rivals ? rivalCharacterActions(view) : CHARACTER_ACTIONS;
   const held = new Set(me.cards.filter((c) => !c.revealed && c.role).map((c) => c.role));
 
   const choose = (a: ActionType) => {
@@ -119,7 +125,7 @@ export function ActionPicker({
   const tile = (a: ActionType) => {
     const info = ACTIONS[a];
     const ok = allowed.includes(a);
-    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${info.cost} coins`) : null;
+    const reason = !ok ? (mustCoup ? `You must Coup` : me.coins < info.cost ? `Need ${info.cost} coins` : "Everyone is poisoned") : null;
     const holds = info.claim ? held.has(info.claim) : false;
     return (
       <button
@@ -138,7 +144,7 @@ export function ActionPicker({
         <span className="action-text">
           <span className="action-label">{info.label}</span>
           {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
-          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? (rivals ? rivalActionShort(a, view) : actionEffect(a))}</span>
         </span>
         {info.cost > 0 && (
           <span className="action-cost" title={`Costs ${info.cost} coins`}>
@@ -165,7 +171,9 @@ export function ActionPicker({
         <div className="action-divider" aria-hidden="true">
           <span>claim a character</span>
         </div>
-        <div className="action-grid character-grid">{CHARACTER_ACTIONS.map(tile)}</div>
+        <div className="action-grid character-grid" data-count={rivals ? characterActions.length : undefined}>
+          {characterActions.map(tile)}
+        </div>
       </div>
     </div>
   );

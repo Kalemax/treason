@@ -122,7 +122,7 @@ export const VARIANTS: Record<VariantId, Variant> = {
       "Poisoner (Blade): pay 2 to poison a player; at the start of their next turn they pay 3 or lose a card.",
       "Castellan (Shield): blocks killing; when Couped, pay 4 to turn the Coup away (a claim, so it can be challenged).",
       "Brigand (Hand): Waylay takes half a player's coins, rounded up, up to 4. Blocks theft.",
-      "Changeling (Whisper): Masquerade gives a player a card of yours for one of theirs at random. Blocks theft.",
+      "Changeling (Whisper): Masquerade gives a player, or the Court, a card of yours for one of theirs at random. Blocks theft.",
     ],
   },
 };

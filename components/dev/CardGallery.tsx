@@ -2,6 +2,10 @@ import { CardBack, CardFace, PlayingCard, RoleAvatar, RoleIcon } from "@/compone
 import { PORTRAITS } from "@/components/cards/portraits";
 import { Coin, Coins } from "@/components/Coins";
 import { ALL_ROLES, ROLES } from "@/lib/roles";
+import { RIVAL_COURT } from "@/lib/variants/rivalCourt";
+
+/** The classic five, then the Rival Court's five rivals. */
+const GALLERY_ROLES = [...ALL_ROLES, ...RIVAL_COURT];
 
 const CSS = `
 .gallery { padding: 24px; display: flex; flex-direction: column; gap: 28px; }
@@ -26,9 +30,9 @@ export function CardGallery() {
       <style>{CSS}</style>
 
       <section id="lineup">
-        <h2>The five characters, in hand (lg)</h2>
+        <h2>The ten characters, in hand (lg): classics, then rivals</h2>
         <div className="g-row g-felt">
-          {ALL_ROLES.map((r) => (
+          {GALLERY_ROLES.map((r) => (
             <PlayingCard key={r} role={r} size="lg" />
           ))}
           <PlayingCard role={null} size="lg" />
@@ -38,19 +42,19 @@ export function CardGallery() {
       <section id="lineup-small">
         <h2>Small (sm) and medium (md), as seen across the table</h2>
         <div className="g-row g-felt">
-          {ALL_ROLES.map((r) => (
+          {GALLERY_ROLES.map((r) => (
             <PlayingCard key={r} role={r} size="sm" />
           ))}
           <PlayingCard role={null} size="sm" />
           <PlayingCard role="shade" size="sm" lost />
-          {ALL_ROLES.map((r) => (
+          {GALLERY_ROLES.map((r) => (
             <PlayingCard key={r} role={r} size="md" />
           ))}
           <PlayingCard role={null} size="md" />
         </div>
       </section>
 
-      {ALL_ROLES.map((r) => {
+      {GALLERY_ROLES.map((r) => {
         const Portrait = PORTRAITS[r];
         return (
           <section key={r} id={`role-${r}`}>
@@ -174,7 +178,7 @@ export function CardGallery() {
           <button className="btn" disabled>
             Disabled
           </button>
-          {ALL_ROLES.map((r) => (
+          {GALLERY_ROLES.map((r) => (
             <button key={r} className="btn role" style={{ ["--role" as string]: ROLES[r].color, ["--role-accent" as string]: ROLES[r].accent }}>
               <RoleIcon role={r} /> {ROLES[r].name}
             </button>
