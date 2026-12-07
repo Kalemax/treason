@@ -15,6 +15,25 @@ Built with Next.js and deployed on Vercel, with game state in Upstash Redis.
 
 General actions: Income (+1), Foreign Aid (+2, blockable by Magnate), Coup (pay 7, unblockable; mandatory at 10+ coins).
 
+## Game modes
+
+Pick a mode on the home page (or link straight to one with `/?mode=<id>`). The host can still change it in the lobby. Every mode is listed in `lib/variant.ts`:
+
+| Mode | id | What changes |
+| --- | --- | --- |
+| Classic | `base` | The rules above. |
+| Sharper Shade | `sharper-shade` | A blocked assassination costs nothing. |
+| Sharper Shade with Spoils | `sharper-shade-spoils` | Blocked assassinations are refunded, and the Shade loots the exiled. |
+| Challenge Bounty | `bounty` | Exposing a bluff pays; everyone's claims are on show. |
+| Sealed Coups | `sealed-coups` | One cheap Coup each; after that a Coup costs 10. |
+| Costly Coups | `costly-coups` | Every Coup costs 10. |
+| Twins | `twins` | Claim a pair of one character for a stronger power. |
+| Rose & Thorn | `rose-thorn` | Two houses, an Alms box, and the Confessor. |
+| Rose & Thorn: Confessor reworked | `rose-thorn-confessor` | Rose & Thorn with a paid Question and the Denounce. |
+| The Rival Court | `rival-court` | Five new rivals: pick who holds each seat at court. |
+
+The full rules text for each mode is shown in the lobby and in the in-game reference. A player can leave from the top bar: they lose their remaining cards and everyone sees a notice. If only bots are left, the game ends.
+
 ## Bots
 
 The host can seat bots in the lobby. They bluff, they call bluffs on judgement, and they are
@@ -40,7 +59,7 @@ numbers the bots' judgement rests on are in `TUNE` at the top of `lib/bots.ts`.
 - `lib/engine.ts` — the turn/challenge/block state machine (server only).
 - `lib/view.ts` — what each player is allowed to see.
 - `lib/bots.ts` — bot decisions; `lib/dossier.ts` — the public table memory they read.
-- `lib/variant.ts` — names a rules variant and lists its changes (shown on the home page and in the reference).
+- `lib/variant.ts` — the game modes: names, blurbs and rules text. `lib/rules.ts` is where the engine asks a mode what differs (court, costs, blockers, actions); mode-specific code lives in `lib/variants/` and `components/game/variants/`.
 - `components/cards/` — the cards: frame (`CardFace`), back (`CardBack`), and one illustrated portrait per character in `portraits/` (see the README there).
 - `components/game/` — the screens: table, seats, prompt, reference chart, lobby. `components/GameClient.tsx` only owns polling and state.
 - `app/styles/` — one stylesheet per area; `theme.css` holds the palette and shared primitives.

@@ -298,7 +298,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       {
         type: "respondBlock",
         act: { type: "steal", actorId: ME, targetId: FENWICK },
-        block: { blockerId: FENWICK, role: "envoy" },
+        block: { blockerId: FENWICK, role: "corsair", anyOf: ["corsair", "envoy"] },
         awaiting: [ME, ISOLDE, BRAM, CASSIUS],
       },
       { you: { actions: [], canChallenge: true, blockOptions: [] } },
