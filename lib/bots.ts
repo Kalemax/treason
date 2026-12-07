@@ -26,6 +26,7 @@ import {
   type Player,
 } from "./engine";
 import { dossierOf } from "./dossier";
+import { SEALED_COUP_COST, UNSEALED_COUP_COST, sealsOf } from "./variants/coups";
 
 /**
  * How long bots wait before acting, by what they are about to do, so the people at the table can
@@ -83,6 +84,11 @@ export const TUNE = {
   zeal: 0.6,
   /** How far every claim is believed less than the trust tables say (log-odds). */
   distrust: 0.4,
+  /**
+   * Sealed Coups: what an unbroken Coup seal is worth keeping, as a share of the coins it saves
+   * on a later Coup (10 instead of 7). Spending it on a target that doesn't matter much wastes it.
+   */
+  sealKeep: 0.6,
 };
 
 /** How much a bot wants to keep each character (higher = keep). */
@@ -362,18 +368,20 @@ function killValue(g: Game, t: Player): number {
   let v = foeLoss(g, t);
   if (aliveCount(g) > 2) {
     v += Math.min(3, t.coins / 3);
-    if (t.coins >= ACTIONS.coup.cost) v += 1.5;
+    // Can launch a Coup next turn (at their price: 7 with a seal, 10 without, in Sealed Coups).
+    if (t.coins >= costOf(g, "coup", t)) v += 1.5;
     if (liveCards(t).length > 1) v += 0.5;
   }
   return v;
 }
 
 /** Extra worth of a gain that carries me to a price I care about. */
-function reach(bot: Player, gain: number): number {
+function reach(g: Game, bot: Player, gain: number): number {
   const before = bot.coins;
   const after = bot.coins + gain;
+  const coup = costOf(g, "coup", bot);
   let v = 0;
-  if (before < ACTIONS.coup.cost && after >= ACTIONS.coup.cost) v += 1.5;
+  if (before < coup && after >= coup) v += 1.5;
   if (before < ACTIONS.assassinate.cost && after >= ACTIONS.assassinate.cost && hasRole(bot, "shade")) v += 0.8;
   return v;
 }
@@ -403,24 +411,25 @@ function openChance(g: Game, bot: Player, action: ActionType, t?: Player): numbe
 function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | null {
   switch (action) {
     case "income":
-      return 1 + reach(bot, 1);
+      return 1 + reach(g, bot, 1);
     case "foreignAid":
-      return 2 + reach(bot, 2);
+      return 2 + reach(g, bot, 2);
     case "tax":
-      return 3 + reach(bot, 3);
+      return 3 + reach(g, bot, 3);
     case "steal": {
       const amount = Math.min(2, t?.coins ?? 0);
       if (!t || amount === 0) return null;
-      let v = amount * (1 + rivalry(g)) + reach(bot, amount);
-      // Keeps them from affording a Coup next turn.
-      if (t.coins >= ACTIONS.coup.cost && t.coins - amount < ACTIONS.coup.cost) v += 2.5;
+      let v = amount * (1 + rivalry(g)) + reach(g, bot, amount);
+      // Keeps them from affording a Coup next turn, at whatever a Coup costs them.
+      const coup = costOf(g, "coup", t);
+      if (t.coins >= coup && t.coins - amount < coup) v += 2.5;
       return v;
     }
     case "assassinate":
-      // The same kill as a Coup for 4 coins less.
-      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) : null;
+      // The same kill as a Coup for 4 coins less (7 less once a Sealed Coups seal is gone).
+      return t ? 0.55 * killValue(g, t) + 1.5 + (costOf(g, "coup", bot) - ACTIONS.assassinate.cost) : null;
     case "coup":
-      return t ? 0.55 * killValue(g, t) + 1.5 + ACTIONS.coup.cost : null;
+      return t ? 0.55 * killValue(g, t) + 1.5 + costOf(g, "coup", bot) - sealSpend(g, bot, t) : null;
     case "exchange": {
       // Worth more the weaker the hand.
       const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
@@ -434,6 +443,19 @@ function worth(g: Game, bot: Player, action: ActionType, t?: Player): number | n
   const v = payoff(g, bot, action, t);
   if (v === null) return null;
   return openChance(g, bot, action, t) * v - costOf(g, action, bot);
+}
+
+/**
+ * Sealed Coups: what breaking my seal on a Coup against `t` gives up: the 3 coins the next Coup
+ * will cost extra, discounted because there may be no next Coup. Nothing if this Coup wins the
+ * game, or where there are no seals.
+ */
+function sealSpend(g: Game, bot: Player, t: Player): number {
+  if (sealsOf(bot) <= 0) return 0;
+  if (foeLoss(g, t) >= TUNE.win) return 0;
+  const full = TUNE.sealKeep * (UNSEALED_COUP_COST - SEALED_COUP_COST);
+  // Stopping a rival who can strike back next turn is what the seal is for.
+  return t.coins >= costOf(g, "coup", t) || t.coins >= SEALED_COUP_COST ? full / 2 : full;
 }
 
 /** What it costs `bot` if `act` goes through, were it holding `cards` cards. */

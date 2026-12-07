@@ -4,6 +4,7 @@
 // base game) each returns exactly the base table.
 import { ACTION_ORDER, ACTIONS, ALL_ROLES, COPIES_PER_ROLE, type ActionType, type Role } from "./roles";
 import type { VariantId } from "./variant";
+import { coupCost } from "./variants/coups";
 
 /** Anything that knows its variant: a Game on the server, a GameView on the client. */
 export interface RulesSubject {
@@ -31,6 +32,8 @@ export function blockersOf(_g: RulesSubject, action: ActionType): Role[] {
 }
 
 /** What `action` costs `p` right now. */
-export function costOf(_g: RulesSubject, action: ActionType, _p?: unknown): number {
+export function costOf(g: RulesSubject, action: ActionType, p?: unknown): number {
+  // Sealed / Costly Coups: a Coup costs 7 with a seal, 10 without (lib/variants/coups.ts).
+  if (action === "coup") return coupCost(g, p);
   return ACTIONS[action].cost;
 }

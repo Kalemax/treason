@@ -1,7 +1,9 @@
 // Hand-written game views for the /dev preview pages (development only). They let every
 // screen and phase be seen without playing a real game into that state.
 import type { LogEntry } from "./engine";
-import type { Role } from "./roles";
+import type { ActionType, Role } from "./roles";
+import { costOf } from "./rules";
+import type { VariantId } from "./variant";
 import type { GameView, PublicCard, PublicPhase, PublicPlayer } from "./view";
 
 const up = (role: Role): PublicCard => ({ role, revealed: false });
@@ -27,6 +29,27 @@ const six = (myCoins = 5, myCards: PublicCard[] = [up("magnate"), up("corsair")]
   player(ODETTE, "Odette", 0, [lost("warden"), lost("envoy")], true),
   player(FENWICK, "Fenwick the Unready", 9, [down, down]),
 ];
+
+/**
+ * Sealed Coups preview: I hold my seal or not (`mySeal`), Isolde and Fenwick (9 coins, can Coup)
+ * hold theirs, Bram (7 coins, cannot Coup without one) and Cassius have broken theirs. In Costly
+ * Coups nobody has a seal.
+ */
+const sealedSix = (myCoins: number, mySeal: boolean, variant: VariantId = "sealed-coups"): PublicPlayer[] =>
+  six(myCoins).map((p) => ({
+    ...p,
+    seals: variant === "costly-coups" ? 0 : p.id === ME ? Number(mySeal) : p.id === ISOLDE || p.id === FENWICK ? 1 : 0,
+  }));
+
+/** The actions `me` can pay for in `variant`, as the server would list them. */
+const affordable = (variant: VariantId, me: PublicPlayer): ActionType[] =>
+  me.coins >= 10 ? ["coup"] : ALL_ACTIONS.filter((a) => me.coins >= costOf({ variant }, a, me));
+
+/** My turn with 8 coins in a Sealed / Costly Coups game. */
+const coupsTurn = (variant: VariantId, mySeal: boolean): GameView => {
+  const players = sealedSix(8, mySeal, variant);
+  return view({ type: "action" }, { variant, players, you: { actions: affordable(variant, players[0]), canChallenge: false, blockOptions: [] } });
+};
 
 const LOG: LogEntry[] = [
   { id: 1, text: "The game begins. Rowan goes first." },
@@ -80,6 +103,18 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
   mustCoup: {
     label: "My turn (10 coins, must Coup)",
     view: view({ type: "action" }, { players: six(11), you: { actions: ["coup"], canChallenge: false, blockOptions: [] } }),
+  },
+  sealHeld: {
+    label: "Sealed Coups: 8 coins and my seal (Coup at 7); seats with and without seals",
+    view: coupsTurn("sealed-coups", true),
+  },
+  sealSpent: {
+    label: "Sealed Coups: 8 coins, my seal spent (Coup needs 10)",
+    view: coupsTurn("sealed-coups", false),
+  },
+  costlyRich: {
+    label: "Costly Coups: 8 coins, no seals dealt (Coup needs 10)",
+    view: coupsTurn("costly-coups", false),
   },
   theirTurn: {
     label: "Another player's turn",

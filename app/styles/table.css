@@ -992,3 +992,32 @@ button.seat {
     --card-lg: clamp(120px, 41vw, 150px);
   }
 }
+
+/* ---------- Sealed Coups / Costly Coups ---------- */
+
+/* The purse with the Coup seal beside it (components/game/variants/SealMark.tsx). */
+.seal-purse {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.seat-hand .seal-purse {
+  gap: 0.15rem;
+  margin-bottom: -1.25rem;
+}
+
+.seat-hand .seal-purse .coins {
+  margin-bottom: 0;
+}
+
+/* Red wax while unbroken, cracked grey once spent. */
+.seal-mark {
+  display: inline-flex;
+  flex: none;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6));
+}
+
+.seal-mark.broken {
+  opacity: 0.85;
+}

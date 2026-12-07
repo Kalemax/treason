@@ -4,8 +4,13 @@
 //
 //   npm run sim            2000 games per table size
 //   npm run sim -- 500     500 games per table size
+//   npm run sim -- 500 variant=sealed-coups   every table plays that variant (lib/variant.ts)
+//   npm run sim -- 500 variant=sealed-coups seals=2   Sealed / Costly Coups: deal 2 seals each instead
 import { ACTIONS, type ActionType, type Role } from "../lib/roles";
-import { addBot, applyMove, createGame, isAlive, type Game, type Move, type Player } from "../lib/engine";
+import { addBot, applyMove, availableActions, createGame, isAlive, type Game, type Move, type Player } from "../lib/engine";
+import { costOf } from "../lib/rules";
+import { isVariantId, type VariantId } from "../lib/variant";
+import { hasSealRule, sealsOf } from "../lib/variants/coups";
 import { chooseMove, fallbackMove, pendingBots, suspicion, trustIn, trustInBlock } from "../lib/bots";
 import { legacyMove } from "./legacyBot";
 
@@ -24,8 +29,8 @@ function probe(bluffRate: number): Brain {
     if (ph.type === "action") {
       const foes = g.players.filter((p) => p.id !== me.id && isAlive(p));
       const target = foes[Math.floor(Math.random() * foes.length)];
-      if (me.coins >= 7) return { type: "action", action: "coup", targetId: target.id };
-      const claims = (["tax", "steal", "exchange", "assassinate"] as ActionType[]).filter((a) => me.coins >= ACTIONS[a].cost);
+      if (availableActions(g, me).includes("coup")) return { type: "action", action: "coup", targetId: target.id };
+      const claims = (["tax", "steal", "exchange", "assassinate"] as ActionType[]).filter((a) => me.coins >= costOf(g, a, me));
       const honest = claims.filter((a) => hasRole(me, ACTIONS[a].claim!));
       const lies = claims.filter((a) => !hasRole(me, ACTIONS[a].claim!));
       const wantLie = Math.random() < bluffRate;
@@ -59,6 +64,12 @@ function blocksFor(g: Game, me: Player): Role[] {
 /** `npm run sim -- 2000 detail` splits claims by action. */
 const DETAIL = process.argv.includes("detail");
 const ONLY = process.argv.find((a) => a.startsWith("only="))?.slice(5);
+const VARIANT_ARG = process.argv.find((a) => a.startsWith("variant="))?.slice(8) ?? "base";
+if (!isVariantId(VARIANT_ARG)) throw new Error(`Unknown variant "${VARIANT_ARG}"`);
+const VARIANT: VariantId = VARIANT_ARG;
+/** Sealed / Costly Coups: `seals=N` deals N Coup seals each instead of the variant's number. */
+const SEALS_ARG = process.argv.find((a) => a.startsWith("seals="))?.slice(6);
+const SEALS = SEALS_ARG === undefined ? undefined : Number(SEALS_ARG);
 
 interface Tally {
   games: number;
@@ -70,16 +81,18 @@ interface Tally {
   wins: Record<string, number>;
   seats: Record<string, number>;
   stuck: number;
+  /** Sealed / Costly Coups: Coups launched with a seal (7) and without (10). */
+  coups: [number, number];
   /** Bots' estimate that a claim is a bluff (in tenths) against how often it was: [claims, lies]. */
   calib: [number, number][];
   calibBlock: [number, number][];
 }
 
-const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]) });
+const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, coups: [0, 0], calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]) });
 const bump = (o: Record<string, number>, k: string, by = 1) => (o[k] = (o[k] ?? 0) + by);
 
 function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
-  const { game: g } = createGame("SIMS", "P0");
+  const { game: g } = createGame("SIMS", "P0", VARIANT);
   for (let i = 1; i < kinds.length; i++) addBot(g);
   // Shuffle seats so no brain always sits first.
   const order = kinds.map((k) => ({ k, r: Math.random() })).sort((a, b) => a.r - b.r).map((x) => x.k);
@@ -90,6 +103,7 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
   });
   const kindOf = new Map(g.players.map((p, i) => [p.id, order[i]]));
   applyMove(g, g.hostId, { type: "start" });
+  if (SEALS !== undefined && hasSealRule(g)) for (const p of g.players) p.seals = SEALS;
   for (const k of order) bump(t.seats, k);
 
   let open: { by: string; lie: number } | null = null;
@@ -108,6 +122,7 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
     } catch {
       move = fallbackMove(g, p);
     }
+    if (ph.type === "action" && move.type === "action" && move.action === "coup") t.coups[sealsOf(p) > 0 ? 0 : 1]++;
     const lostBefore = g.players.reduce((n, x) => n + x.cards.filter((c) => c.revealed).length, 0);
     // What the responding bots make of a claim, against the truth of it.
     if (ph.type === "respondAction" && ph.challengeAllowed && ph.awaiting.includes(p.id) && kind === "bot") {
@@ -185,6 +200,10 @@ function report(title: string, t: Tally) {
   }
   const deaths = Object.values(t.deaths).reduce((a, b) => a + b, 0);
   console.log(`  cards lost to: ${Object.entries(t.deaths).map(([k, v]) => `${k} ${pct(v, deaths)}`).join(", ")}`);
+  if (hasSealRule({ variant: VARIANT })) {
+    const g1 = Math.max(1, t.games);
+    console.log(`  coups/game ${((t.coups[0] + t.coups[1]) / g1).toFixed(2)} (sealed at 7: ${(t.coups[0] / g1).toFixed(2)}, unsealed at 10: ${(t.coups[1] / g1).toFixed(2)})`);
+  }
   if (t.calib.some((b) => b[0]))
     console.log(`  bots' bluff estimate vs truth: ${t.calib.map((b, i) => (b[0] > 20 ? `${i * 10}s:${pct(b[1], b[0])}(${b[0]})` : "")).filter(Boolean).join("  ")}`);
   if (t.calibBlock.some((b) => b[0]))
@@ -204,6 +223,7 @@ function report(title: string, t: Tally) {
 }
 
 const N = Number(process.argv[2]) || 2000;
+if (VARIANT !== "base") console.log(`Variant: ${VARIANT}${SEALS !== undefined && hasSealRule({ variant: VARIANT }) ? `, ${SEALS} Coup seals each` : ""}`);
 const brains: Record<string, Brain> = { bot: chooseMove, old: legacyMove, human30: probe(0.3), human60: probe(0.6), honest: probe(0) };
 
 for (const n of ONLY === "vs" ? [] : [2, 3, 4, 6]) {

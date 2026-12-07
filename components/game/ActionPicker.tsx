@@ -2,6 +2,8 @@
 import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
 import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
+import { costOf } from "@/lib/rules";
+import { coupEffect } from "@/lib/variants/coups";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { roleStyle, type Send } from "./shared";
 
@@ -9,14 +11,14 @@ const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
 
 /** One short line on what the action does. The cost, if any, is shown separately. */
-function actionEffect(a: ActionType): string {
+function actionEffect(a: ActionType, view: GameView, me: PublicPlayer): string {
   switch (a) {
     case "income":
       return "Take 1 coin";
     case "foreignAid":
       return "Take 2 · blockable";
     case "coup":
-      return "Unstoppable kill";
+      return coupEffect(view, me) ?? "Unstoppable kill";
     case "tax":
       return "Take 3 coins";
     case "assassinate":
@@ -118,8 +120,9 @@ export function ActionPicker({
 
   const tile = (a: ActionType) => {
     const info = ACTIONS[a];
+    const cost = costOf(view, a, me);
     const ok = allowed.includes(a);
-    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${info.cost} coins`) : null;
+    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${cost} coins`) : null;
     const holds = info.claim ? held.has(info.claim) : false;
     return (
       <button
@@ -138,12 +141,12 @@ export function ActionPicker({
         <span className="action-text">
           <span className="action-label">{info.label}</span>
           {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
-          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a, view, me)}</span>
         </span>
-        {info.cost > 0 && (
-          <span className="action-cost" title={`Costs ${info.cost} coins`}>
+        {cost > 0 && (
+          <span className="action-cost" title={`Costs ${cost} coins`}>
             <Coin size={11} />
-            {info.cost}
+            {cost}
           </span>
         )}
       </button>
