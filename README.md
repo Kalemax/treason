@@ -24,7 +24,7 @@ Pick a mode on the home page (or link straight to one with `/?mode=<id>`). The h
 | Classic | `base` | The rules above. |
 | Sharper Shade | `sharper-shade` | A blocked assassination costs nothing. |
 | Sharper Shade with Spoils | `sharper-shade-spoils` | Blocked assassinations are refunded, and the Shade loots the exiled. |
-| Challenge Bounty | `bounty` | Exposing a bluff pays; everyone's claims are on show. |
+| Bounty | `bounty` | Exposing a bluff pays; everyone's claims are on show. |
 | Sealed Coups | `sealed-coups` | One cheap Coup each; after that a Coup costs 10. |
 | Costly Coups | `costly-coups` | Every Coup costs 10. |
 | Twins | `twins` | Claim a pair of one character for a stronger power. |
