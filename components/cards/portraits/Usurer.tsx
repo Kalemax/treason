@@ -42,7 +42,9 @@ function chainLinks(n: number) {
     const y = s * s * p0[1] + 2 * s * t * c[1] + t * t * p2[1];
     const dx = 2 * s * (c[0] - p0[0]) + 2 * t * (p2[0] - c[0]);
     const dy = 2 * s * (c[1] - p0[1]) + 2 * t * (p2[1] - c[1]);
-    return { x, y, a: (Math.atan2(dy, dx) * 180) / Math.PI, i };
+    // Rounded so the server and the browser print the same numbers (no hydration mismatch).
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    return { x: r(x), y: r(y), a: r((Math.atan2(dy, dx) * 180) / Math.PI), i };
   });
 }
 const LINKS = chainLinks(16);
