@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { variantOf, type VariantId } from "@/lib/variant";
+import { bountyFor } from "@/lib/variants/bounty";
 
 interface Entry {
   role?: Role;
@@ -30,6 +31,13 @@ const CHARACTERS: Entry[] = [
   { role: "corsair", action: "Steal", effect: "Take 2 coins from a player", blocks: "stealing", blockedBy: "Corsair, Envoy" },
   { role: "warden", action: "No action", blocks: "assassination" },
 ];
+
+/** Bounty games: what a challenge wins. */
+const bountyChallenge = (bounty: number): Entry => ({
+  badge: "?",
+  action: "Challenge",
+  effect: `Doubt any claim. Right: the liar loses a card and you collect ${bounty} coins, from their purse first. Wrong: you lose a card.`,
+});
 
 function Row({ e }: { e: Entry }) {
   const info = e.role ? ROLES[e.role] : undefined;
@@ -95,6 +103,14 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
           <Row key={e.action} e={e} />
         ))}
       </ul>
+      {bountyFor({ variant }) > 0 && (
+        <>
+          <h3 className="ref-group">Challenges</h3>
+          <ul className="ref-list">
+            <Row e={bountyChallenge(bountyFor({ variant }))} />
+          </ul>
+        </>
+      )}
       <h3 className="ref-group">By character</h3>
       <ul className="ref-list">
         {CHARACTERS.map((e) => (

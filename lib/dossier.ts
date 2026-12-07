@@ -2,6 +2,7 @@
 // records it as the game unfolds and the bots (lib/bots.ts) reason from it. It only ever holds
 // public information, never a hidden card, so a bot knows nothing a watchful human wouldn't.
 import type { Role } from "./roles";
+import { anyKey } from "./variants/bounty";
 
 export interface Dossier {
   /**
@@ -11,6 +12,12 @@ export interface Dossier {
   lean: Partial<Record<Role, number>>;
   /** Claims that went unchallenged since this player's hand last changed. */
   stood: Partial<Record<Role, number>>;
+  /**
+   * Like `stood`, for blocks that claimed any one of several characters ("Corsair or Envoy"),
+   * keyed by the characters joined with "/" (see lib/variants/bounty.ts). Shown on the seats in
+   * Bounty games; the bots read `stood` only.
+   */
+  stoodAny?: Record<string, number>;
   /** Claims by other players that this one could have challenged. */
   faced: number;
   /** Challenges this player has made. */
@@ -67,6 +74,25 @@ export function noteStoodAny(g: HasDossiers, playerId: string, roles: Role[]) {
   if (roles.length === 1) return noteStood(g, playerId, roles[0]);
   const d = dossierOf(g, playerId);
   for (const r of roles) nudge(d, r, 0.8 / roles.length);
+  const key = anyKey(roles);
+  d.stoodAny = { ...d.stoodAny, [key]: (d.stoodAny?.[key] ?? 0) + 1 };
+}
+
+/** Several-character claims that named one of `roles` no longer stand (see `stoodAny`). */
+function dropAny(d: Dossier, roles: Role[]) {
+  if (!d.stoodAny) return;
+  for (const key of Object.keys(d.stoodAny)) if (key.split("/").some((r) => roles.includes(r as Role))) delete d.stoodAny[key];
+}
+
+/** Known to hold none of `roles`: several-character claims now stand for the others alone. */
+function narrowAny(d: Dossier, roles: Role[]) {
+  if (!d.stoodAny) return;
+  const out: Record<string, number> = {};
+  for (const [key, n] of Object.entries(d.stoodAny)) {
+    const left = (key.split("/") as Role[]).filter((r) => !roles.includes(r));
+    if (left.length) out[anyKey(left)] = (out[anyKey(left)] ?? 0) + n;
+  }
+  d.stoodAny = out;
 }
 
 /** Challenged and proved it: the card went back to the Court, so the slate is clean. */
@@ -75,6 +101,7 @@ export function noteProven(g: HasDossiers, playerId: string, role: Role) {
   d.proven += 1;
   delete d.lean[role];
   delete d.stood[role];
+  dropAny(d, [role]);
   // The replacement card could be anything, including a character they were known to lack.
   for (const r of Object.keys(d.lean) as Role[]) if ((d.lean[r] ?? 0) < 0) d.lean[r] = (d.lean[r] ?? 0) * 0.6;
 }
@@ -87,6 +114,7 @@ export function noteCaught(g: HasDossiers, playerId: string, roles: Role | Role[
     d.lean[role] = LEAN_MIN;
     delete d.stood[role];
   }
+  narrowAny(d, Array.isArray(roles) ? roles : [roles]);
 }
 
 /**
@@ -107,6 +135,7 @@ export function noteHandChanged(g: HasDossiers, playerId: string) {
   const d = dossierOf(g, playerId);
   for (const r of Object.keys(d.lean) as Role[]) d.lean[r] = (d.lean[r] ?? 0) * 0.35;
   d.stood = {};
+  delete d.stoodAny;
 }
 
 /** Lost a card face up. If they had been claiming it, that claim is now accounted for. */
@@ -114,4 +143,5 @@ export function noteLost(g: HasDossiers, playerId: string, role: Role) {
   const d = dossierOf(g, playerId);
   if ((d.lean[role] ?? 0) > 0) delete d.lean[role];
   delete d.stood[role];
+  dropAny(d, [role]);
 }

@@ -9,6 +9,8 @@ import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
 const bots = Number(process.argv[3] ?? 2);
+/** Optional rule set (lib/variant.ts), e.g. `npm run smoke -- http://localhost:3111 3 bounty`. */
+const variant = process.argv[4];
 
 async function call<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const res = await fetch(base + path, {
@@ -58,7 +60,7 @@ function myMove(v: GameView): Move | null {
 }
 
 async function main() {
-  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke" });
+  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke", ...(variant ? { variant } : {}) });
   const act = (move: Move) => call<GameView>(`/api/games/${seat.code}/act`, seat.token, move);
   for (let i = 0; i < bots; i++) await act({ type: "addBot" });
   let v = await act({ type: "start" });
@@ -82,6 +84,11 @@ async function main() {
   }
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
+  if (v.variant === "bounty") {
+    // Every seat carries its public claims row, and exposed bluffs pay out.
+    for (const p of v.players) if (!Array.isArray(p.claimed)) throw new Error(`${p.name} has no claimed row`);
+    console.log(`  ${v.log.filter((e) => /collects a bounty of/.test(e.text)).length} bounties in the last ${v.log.length} log lines`);
+  }
   console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
 }
 

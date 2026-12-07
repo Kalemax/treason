@@ -32,7 +32,7 @@ export function classify(text: string): HeraldKind {
   if (/reveals .* wins the challenge/.test(text)) return "reveal";
   if (/ challenges /.test(text)) return "challenge";
   if (/ blocks |block stands|block fails/.test(text)) return "block";
-  if (/\(\+\d\)|steals \d/.test(text)) return "gain";
+  if (/\(\+\d\)|steals \d|collects a bounty/.test(text)) return "gain";
   if (/Foreign Aid|Tax|steal from/.test(text)) return "coins";
   if (/assassinate|Coup/.test(text)) return "blade";
   if (/exchange/i.test(text)) return "exchange";

@@ -60,6 +60,81 @@ function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
   };
 }
 
+// ---------- Bounty variant
+
+const one = (r: Role, times = 1) => ({ roles: [r], times });
+/**
+ * What each seat has claimed (Bounty games). Between them: none, one, two and three claims, a
+ * repeat count, a "Corsair or Envoy" block shown as one claim, and two seats claiming more
+ * characters than they hold cards (Bram, Fenwick). Isolde's two claims need only one card: the
+ * Corsair backs both, so her row is not flagged.
+ */
+const CLAIMS: Record<string, PublicPlayer["claimed"]> = {
+  [ME]: [one("magnate", 2), one("corsair")],
+  [ISOLDE]: [one("corsair"), { roles: ["corsair", "envoy"], times: 1 }],
+  [BRAM]: [one("magnate"), one("envoy")],
+  [CASSIUS]: [],
+  [ODETTE]: [],
+  [FENWICK]: [one("shade"), one("corsair", 3), { roles: ["corsair", "envoy"], times: 2 }],
+};
+const bountySix = (myCoins?: number): PublicPlayer[] => six(myCoins).map((p) => ({ ...p, claimed: CLAIMS[p.id] }));
+
+const BOUNTY_FIXTURES: Record<string, { label: string; view: GameView }> = {
+  bountyRespond: {
+    label: "Bounty: respond to a claim (Challenge pays +3), claims on show",
+    view: view(
+      { type: "respondAction", act: { type: "tax", actorId: FENWICK }, awaiting: [ME, ISOLDE], challengeAllowed: true },
+      { variant: "bounty", players: bountySix(), currentPlayerId: FENWICK, you: { actions: [], canChallenge: true, blockOptions: [] } },
+    ),
+  },
+  bountyPaid: {
+    label: "Bounty: a bluff was exposed, bounty paid (herald), claims on show",
+    view: view(
+      { type: "action" },
+      {
+        variant: "bounty",
+        currentPlayerId: CASSIUS,
+        // Fenwick, caught on the Corsair, paid out and lost a card: his row now shows the most it
+        // gets, four claims on one card. Bram's purse has the bounty in it.
+        players: bountySix().map((p) =>
+          p.id === FENWICK
+            ? {
+                ...p,
+                coins: 0,
+                cards: [down, lost("corsair")],
+                claimed: [one("magnate"), one("shade"), one("envoy", 2), one("warden")],
+              }
+            : p.id === BRAM
+              ? { ...p, coins: 10 }
+              : p,
+        ),
+        log: [
+          ...LOG,
+          { id: 8, text: "Fenwick the Unready claims Corsair to steal from Bram." },
+          { id: 9, text: "Bram challenges Fenwick the Unready's Corsair." },
+          { id: 10, text: "Fenwick the Unready cannot prove the Corsair and loses the challenge." },
+          { id: 11, text: "Bram collects a bounty of 3 (2 from Fenwick the Unready, 1 from the Treasury)." },
+        ],
+      },
+    ),
+  },
+  bountyTwoPlayer: {
+    label: "Bounty, two players: a block to answer from a seat with one card and two claims",
+    view: view(
+      { type: "respondBlock", act: { type: "steal", actorId: ME, targetId: BRAM }, block: { blockerId: BRAM, role: "corsair", anyOf: ["corsair", "envoy"] }, awaiting: [ME] },
+      {
+        variant: "bounty",
+        players: [
+          { ...player(ME, "Rowan", 4, [up("shade"), lost("warden")]), claimed: [one("shade")] },
+          { ...player(BRAM, "Bram", 3, [down, lost("envoy")], true), claimed: [one("magnate"), { roles: ["corsair", "envoy"], times: 1 }] },
+        ],
+        deckCount: 11,
+        you: { actions: [], canChallenge: true, blockOptions: [] },
+      },
+    ),
+  },
+};
+
 /** Every in-game state worth looking at. Keys are used as ?s=<key> on /dev/table. */
 export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> = {
   myTurn: {
@@ -219,6 +294,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       },
     ),
   },
+  ...BOUNTY_FIXTURES,
 };
 
 const lobbyPlayers = (n: number): PublicPlayer[] =>

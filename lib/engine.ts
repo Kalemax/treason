@@ -24,6 +24,7 @@ import {
 } from "./dossier";
 import { isVariantId, type VariantId } from "./variant";
 import { actionsInPlay, blockersOf, costOf, courtRoles } from "./rules";
+import { bountyFor, bountySplit, bountyText } from "./variants/bounty";
 
 export interface Card {
   role: Role;
@@ -700,6 +701,7 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     // Failed (or declined) to prove: the revealed card is the lost influence.
     log(g, `${me.name} cannot prove the ${claimName(provenBy(phase))} and loses the challenge.`);
     noteCaught(g, me.id, provenBy(phase));
+    if (bountyFor(g)) return exposed(g, phase, challenger, me, cardIndex);
     revealCard(g, me, cardIndex);
     if (phase.block) {
       if (checkGameOver(g)) return;
@@ -715,6 +717,30 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
   }
 
   throw new GameError("You don't need to reveal a card now");
+}
+
+/**
+ * Bounty variant: `liar` could not prove the claim `challenger` called. An action fails and any
+ * cost paid comes back first; then the bounty is paid out of that purse, before losing the card
+ * can exile the liar and send their coins to the Treasury. A failed block lets the action through.
+ */
+function exposed(g: Game, phase: Extract<Phase, { type: "challengeDefense" }>, challenger: Player, liar: Player, cardIndex: number): void {
+  if (!phase.block) {
+    const cost = ACTIONS[phase.act.type].cost;
+    liar.coins += cost;
+    log(g, `${ACTIONS[phase.act.type].label} fails${cost ? ` and the ${cost} coins are returned` : ""}.`);
+  }
+  const { fromLiar, fromTreasury } = bountySplit(bountyFor(g), liar.coins);
+  liar.coins -= fromLiar;
+  challenger.coins += fromLiar + fromTreasury;
+  log(g, bountyText(challenger.name, liar.name, fromLiar, fromTreasury));
+  revealCard(g, liar, cardIndex);
+  if (checkGameOver(g)) return;
+  if (phase.block) {
+    log(g, `The block fails.`);
+    return resolveAction(g, phase.act);
+  }
+  return endTurn(g);
 }
 
 function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {

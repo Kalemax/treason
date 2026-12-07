@@ -626,3 +626,13 @@
     transition: none;
   }
 }
+
+/* ---------- Bounty ---------- */
+
+@media (max-width: 600px) {
+  /* A bounty line with a long name ("2 from ..., 1 from the Treasury") needs a third line here. */
+  .herald[data-kind="gain"] .herald-text {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+}

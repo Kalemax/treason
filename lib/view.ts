@@ -1,7 +1,8 @@
 // What a single player is allowed to see. Hidden cards and the Court deck never leave the server.
 import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Notice, type Phase } from "./engine";
-import { variantOf, type VariantId } from "./variant";
+import { plays, variantOf, type VariantId } from "./variant";
 import type { ActionType, Role } from "./roles";
+import { claimsOnShow, type ShownClaim } from "./variants/bounty";
 
 export interface PublicCard {
   role: Role | null; // null = face down and not yours
@@ -17,6 +18,12 @@ export interface PublicPlayer {
   isBot: boolean;
   /** Walked out of the game. */
   left?: boolean;
+  /**
+   * Bounty games only: the claims this player made (by action or block) that stood unchallenged
+   * since their hand last changed, with how many times. Every entry comes from a public claim, so
+   * anyone watching could keep the same tally; it is the only part of the table memory sent out.
+   */
+  claimed?: ShownClaim[];
 }
 
 export type PublicPhase =
@@ -64,6 +71,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       coins: p.coins,
       isBot: !!p.isBot,
       ...(p.left ? { left: true } : {}),
+      ...(plays(g, "bounty") ? { claimed: g.phase.type === "lobby" ? [] : claimsOnShow(g.dossiers?.[p.id]) } : {}),
       alive: g.phase.type === "lobby" ? true : isAlive(p),
       cards: p.cards.map((c) => ({
         // Everyone sees all cards once the game is over.
