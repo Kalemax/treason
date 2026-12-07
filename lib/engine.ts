@@ -24,6 +24,7 @@ import {
 } from "./dossier";
 import { isVariantId, type VariantId } from "./variant";
 import { actionsInPlay, blockersOf, costOf, courtRoles } from "./rules";
+import { refundIfBlocked, spoilsFor } from "./variants/shade";
 
 export interface Card {
   role: Role;
@@ -98,7 +99,14 @@ export type Phase =
       /** Showing any of these proves the claim (a block claims any of its blockers). */
       anyOf?: Role[];
     }
-  | { type: "loseInfluence"; playerId: string; reason: string; next: Next }
+  | {
+      type: "loseInfluence";
+      playerId: string;
+      reason: string;
+      next: Next;
+      /** Who takes this player's coins if this card is their last (Sharper Shade with Spoils). */
+      spoilsTo?: string;
+    }
   | { type: "exchange"; act: Act; options: Role[]; keepCount: number }
   | { type: "ended"; winnerId: string };
 
@@ -515,6 +523,7 @@ function resolveAction(g: Game, act: Act): void {
           target,
           act.type === "coup" ? `${actor.name} launched a Coup against you.` : `${actor.name} assassinated you.`,
           { kind: "endTurn" },
+          spoilsFor(g, act, target.id),
         );
       }
       return endTurn(g);
@@ -568,6 +577,7 @@ function pass(g: Game, me: Player): void {
       const blocker = getPlayer(g, phase.block.blockerId);
       noteStoodAny(g, blocker.id, phase.block.anyOf ?? [phase.block.role]);
       log(g, `${blocker.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
+      refundBlocked(g, phase.act);
       endTurn(g);
     }
     return;
@@ -671,7 +681,7 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
 
   if (phase.type === "loseInfluence") {
     if (phase.playerId !== me.id) throw new GameError("It's not you who loses influence");
-    revealCard(g, me, cardIndex);
+    revealCard(g, me, cardIndex, phase.spoilsTo);
     if (checkGameOver(g)) return;
     return runNext(g, phase.next);
   }
@@ -690,17 +700,21 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
       let next: Next;
       if (phase.block) {
         log(g, `${me.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
+        refundBlocked(g, phase.act);
         next = { kind: "endTurn" };
       } else {
         next = { kind: "continueAction", act: phase.act };
       }
-      return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.`, next);
+      // A target who calls the claim and loses their last card is exiled by the action all the same.
+      const spoilsTo = phase.block ? undefined : spoilsFor(g, phase.act, challenger.id);
+      return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.`, next, spoilsTo);
     }
 
     // Failed (or declined) to prove: the revealed card is the lost influence.
     log(g, `${me.name} cannot prove the ${claimName(provenBy(phase))} and loses the challenge.`);
     noteCaught(g, me.id, provenBy(phase));
-    revealCard(g, me, cardIndex);
+    // A target caught bluffing a block, on their last card, is exiled by the action all the same.
+    revealCard(g, me, cardIndex, phase.block ? spoilsFor(g, phase.act, me.id) : undefined);
     if (phase.block) {
       if (checkGameOver(g)) return;
       log(g, `The block fails.`);
@@ -717,25 +731,43 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
   throw new GameError("You don't need to reveal a card now");
 }
 
-function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {
+function loseInfluence(g: Game, p: Player, reason: string, next: Next, spoilsTo?: string): void {
   if (!isAlive(p)) return runNext(g, next);
   const live = p.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
   if (live.length === 1) {
-    revealCard(g, p, live[0].i);
+    revealCard(g, p, live[0].i, spoilsTo);
     if (checkGameOver(g)) return;
     return runNext(g, next);
   }
-  g.phase = { type: "loseInfluence", playerId: p.id, reason, next };
+  g.phase = { type: "loseInfluence", playerId: p.id, reason, next, ...(spoilsTo ? { spoilsTo } : {}) };
 }
 
-function revealCard(g: Game, p: Player, i: number) {
+/**
+ * Reveals one of `p`'s cards. If that exiles them, their coins go to `spoilsTo` when given
+ * (Sharper Shade with Spoils), otherwise back to the Treasury.
+ */
+function revealCard(g: Game, p: Player, i: number, spoilsTo?: string) {
   p.cards[i].revealed = true;
   noteLost(g, p.id, p.cards[i].role);
   log(g, `${p.name} loses influence: ${roleName(p.cards[i].role)} is revealed.`);
   if (!isAlive(p)) {
-    p.coins = 0; // coins return to the Treasury
     log(g, `${p.name} has been exiled.`);
+    const taker = spoilsTo ? g.players.find((x) => x.id === spoilsTo) : undefined;
+    if (taker && isAlive(taker) && p.coins > 0) {
+      taker.coins += p.coins;
+      log(g, `${taker.name} takes ${p.coins} coin${p.coins === 1 ? "" : "s"} from ${p.name}'s purse.`);
+    }
+    p.coins = 0; // whatever is not taken returns to the Treasury
   }
+}
+
+/** A block stopped `act`: hand back its cost if this game refunds it (Sharper Shade). */
+function refundBlocked(g: Game, act: Act): void {
+  const actor = getPlayer(g, act.actorId);
+  const cost = costOf(g, act.type, actor);
+  if (!refundIfBlocked(g, act.type) || !cost || !isAlive(actor)) return;
+  actor.coins += cost;
+  log(g, `${actor.name} gets the ${cost} coins back.`);
 }
 
 function checkGameOver(g: Game): boolean {
@@ -843,6 +875,7 @@ function leaveGame(g: Game, me: Player): void {
       phase.awaiting = phase.awaiting.filter((id) => id !== me.id);
       if (phase.awaiting.length === 0) {
         log(g, `${getPlayer(g, phase.block.blockerId).name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
+        refundBlocked(g, phase.act);
         return endTurn(g);
       }
       return;
@@ -857,6 +890,7 @@ function leaveGame(g: Game, me: Player): void {
       if (gone(phase.challengerId)) {
         if (phase.block) {
           log(g, `${getPlayer(g, phase.defenderId).name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
+          refundBlocked(g, phase.act);
           return endTurn(g);
         }
         return continueAction(g, phase.act);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { clearSeat, fetchView, loadSeat, saveSeat, sendMove, type Seat } from "@/lib/client";
 import type { Flash, Move, Notice } from "@/lib/engine";
 import type { GameView } from "@/lib/view";
+import { CardVariant } from "./cards";
 import { FlashReveal } from "./game/FlashReveal";
 import { GameEffects } from "./game/GameEffects";
 import { JoinHere, Lobby } from "./game/Lobby";
@@ -170,34 +171,36 @@ export function GameClient({ code }: { code: string }) {
   const inLobby = view.phase.type === "lobby";
 
   return (
-    <main className="game">
-      <TopBar view={view} inGame={!inLobby} onLeave={leaveGame} />
-      {notice && (
-        <div className="notice-banner" role="status" onClick={() => setNotice(null)}>
-          {notice.text}
-        </div>
-      )}
-      {error && (
-        <div className="toast" onClick={() => setError("")}>
-          {error}
-        </div>
-      )}
-      <GameEffects view={view} />
-      {flash && <FlashReveal flash={flash} view={view} onClose={() => setFlash(null)} />}
-      {inLobby && !me && !seat ? (
-        <JoinHere
-          code={code}
-          onJoined={(s) => {
-            saveSeat(code, s);
-            versionRef.current = undefined;
-            setSeat(s);
-          }}
-        />
-      ) : inLobby ? (
-        me && <Lobby view={view} send={send} leave={leave} busy={busy} />
-      ) : (
-        <Table view={view} me={me} send={send} busy={busy} />
-      )}
-    </main>
+    <CardVariant value={view.variant}>
+      <main className="game">
+        <TopBar view={view} inGame={!inLobby} onLeave={leaveGame} />
+        {notice && (
+          <div className="notice-banner" role="status" onClick={() => setNotice(null)}>
+            {notice.text}
+          </div>
+        )}
+        {error && (
+          <div className="toast" onClick={() => setError("")}>
+            {error}
+          </div>
+        )}
+        <GameEffects view={view} />
+        {flash && <FlashReveal flash={flash} view={view} onClose={() => setFlash(null)} />}
+        {inLobby && !me && !seat ? (
+          <JoinHere
+            code={code}
+            onJoined={(s) => {
+              saveSeat(code, s);
+              versionRef.current = undefined;
+              setSeat(s);
+            }}
+          />
+        ) : inLobby ? (
+          me && <Lobby view={view} send={send} leave={leave} busy={busy} />
+        ) : (
+          <Table view={view} me={me} send={send} busy={busy} />
+        )}
+      </main>
+    </CardVariant>
   );
 }

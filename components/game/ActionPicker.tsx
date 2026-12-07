@@ -3,13 +3,14 @@ import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
 import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { shadePickerEffect } from "@/lib/variants/shade";
 import { roleStyle, type Send } from "./shared";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
 
 /** One short line on what the action does. The cost, if any, is shown separately. */
-function actionEffect(a: ActionType): string {
+function actionEffect(a: ActionType, view: GameView): string {
   switch (a) {
     case "income":
       return "Take 1 coin";
@@ -20,7 +21,7 @@ function actionEffect(a: ActionType): string {
     case "tax":
       return "Take 3 coins";
     case "assassinate":
-      return "Target loses a card";
+      return shadePickerEffect(view) ?? "Target loses a card";
     case "steal":
       return "Take 2 from a player";
     case "exchange":
@@ -138,7 +139,7 @@ export function ActionPicker({
         <span className="action-text">
           <span className="action-label">{info.label}</span>
           {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
-          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a, view)}</span>
         </span>
         {info.cost > 0 && (
           <span className="action-cost" title={`Costs ${info.cost} coins`}>

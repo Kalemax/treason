@@ -2,8 +2,9 @@
 // the bots and the screens ask these instead of reading the base tables in lib/roles.ts directly,
 // so a variant changes the game by changing one of these functions. With no variant (or the
 // base game) each returns exactly the base table.
-import { ACTION_ORDER, ACTIONS, ALL_ROLES, COPIES_PER_ROLE, type ActionType, type Role } from "./roles";
+import { ACTION_ORDER, ACTIONS, ALL_ROLES, COPIES_PER_ROLE, ROLES, type ActionType, type Role, type RoleInfo } from "./roles";
 import type { VariantId } from "./variant";
+import { shadeCardText } from "./variants/shade";
 
 /** Anything that knows its variant: a Game on the server, a GameView on the client. */
 export interface RulesSubject {
@@ -33,4 +34,11 @@ export function blockersOf(_g: RulesSubject, action: ActionType): Role[] {
 /** What `action` costs `p` right now. */
 export function costOf(_g: RulesSubject, action: ActionType, _p?: unknown): number {
   return ACTIONS[action].cost;
+}
+
+/** `role`'s card (name, colours and rules text) as this game plays it. */
+export function roleInfo(g: RulesSubject, role: Role): RoleInfo {
+  const info = ROLES[role];
+  if (role === "shade") return { ...info, action: shadeCardText(g) ?? info.action };
+  return info;
 }

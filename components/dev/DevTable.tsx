@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { CardVariant } from "@/components/cards";
 import { FlashReveal } from "@/components/game/FlashReveal";
 import { GameEffects } from "@/components/game/GameEffects";
 import { JoinHere, Lobby } from "@/components/game/Lobby";
@@ -33,13 +34,15 @@ export function DevTable({ state, flash, bare }: { state: string; flash: boolean
   const me = view.players.find((p) => p.id === view.youId) ?? null;
   const send = (m: Move) => setLast(JSON.stringify(m));
   return (
-    <main className="game">
-      <TopBar view={view} inGame />
-      <GameEffects view={view} />
-      {showFlash && <FlashReveal flash={DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
-      <Table view={view} me={me} send={send} busy={false} />
-      {!bare && <DevNav base="/dev/table" keys={TABLE_FIXTURES} current={state} last={last} />}
-    </main>
+    <CardVariant value={view.variant}>
+      <main className="game">
+        <TopBar view={view} inGame />
+        <GameEffects view={view} />
+        {showFlash && <FlashReveal flash={DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
+        <Table view={view} me={me} send={send} busy={false} />
+        {!bare && <DevNav base="/dev/table" keys={TABLE_FIXTURES} current={state} last={last} />}
+      </main>
+    </CardVariant>
   );
 }
 
