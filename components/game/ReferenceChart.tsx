@@ -3,6 +3,8 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { variantOf, type VariantId } from "@/lib/variant";
+import { playsTwins } from "@/lib/variants/twins";
+import { PairReference } from "./variants/Twins";
 
 interface Entry {
   role?: Role;
@@ -101,6 +103,7 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
           <Row key={e.action + (e.role ?? "")} e={e} />
         ))}
       </ul>
+      {playsTwins({ variant }) && <PairReference />}
     </section>
   );
 }

@@ -12,7 +12,7 @@
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
 import { ACTIONS, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
-import { blockersOf, costOf, courtSize } from "./rules";
+import { blockersOf, blockScope, costOf, courtSize } from "./rules";
 import {
   applyMove,
   availableActions,
@@ -26,6 +26,22 @@ import {
   type Player,
 } from "./engine";
 import { dossierOf } from "./dossier";
+import { plays } from "./variant";
+import { STEAL_AMOUNT, TAKE_AMOUNT, pairBlockOf } from "./variants/twins";
+import {
+  PAIR_BLOCK_CALL,
+  PAIR_CALL,
+  PAIR_RELUCTANCE,
+  backs,
+  bulwarkTrust,
+  chooseKeepPair,
+  pairBlockOpenChance,
+  pairRead,
+  pairSuspicion,
+  pairTrust,
+} from "./variants/twinsBots";
+
+export { backs, pairProbability } from "./variants/twinsBots";
 
 /**
  * How long bots wait before acting, by what they are about to do, so the people at the table can
@@ -98,11 +114,14 @@ const DESPERATE_TRUST = 0.2;
 
 /** How far the claim behind `act` can be taken at face value (log-odds). */
 export function trustIn(g: Game, act: Act): number {
+  // Twins: a pair claim is judged on its own odds (lib/variants/twinsBots.ts).
+  if (ACTIONS[act.type].pair) return pairTrust(g, act.type);
   return (ACTION_TRUST[act.type] ?? 1) - TUNE.distrust * crowd(g);
 }
 
 /** How far a block of `act` by `blocker` can be taken at face value (log-odds). */
 export function trustInBlock(g: Game, act: Act, blocker: Player): number {
+  if (pairBlockOf(g, act.type)) return bulwarkTrust(g);
   // A block that is the blocker's only way to stay in the game proves very little.
   if (KILLS.includes(act.type) && liveCards(blocker).length === 1) return DESPERATE_TRUST - TUNE.distrust * crowd(g);
   return (BLOCK_TRUST[act.type] ?? 1) - TUNE.distrust * crowd(g);
@@ -117,7 +136,7 @@ function crowd(g: Game): number {
 }
 
 /** Actions that cost the target a card. */
-const KILLS: ActionType[] = ["assassinate", "coup"];
+const KILLS: ActionType[] = ["assassinate", "coup", "ambush"];
 
 // ---------------------------------------------------------------- who needs to act
 
@@ -268,7 +287,9 @@ function storyRoles(g: Game, p: Player): Role[] {
  * much the claim itself counts as evidence (see ACTION_TRUST). Returns exactly 1 only when
  * every copy is accounted for.
  */
-export function suspicion(g: Game, viewer: Player, claimant: Player, roles: Role | Role[], trust: number): number {
+export function suspicion(g: Game, viewer: Player, claimant: Player, roles: Role | Role[], trust: number, pair = false): number {
+  // Twins: a claim of two is a different question.
+  if (pair) return Math.min(...(Array.isArray(roles) ? roles : [roles]).map((r) => pairSuspicion(g, viewer, claimant, r, trust)));
   const prior = 1 - lieProbability(g, viewer, claimant, roles);
   if (prior <= 0) return 1;
   const d = dossierOf(g, claimant.id);
@@ -297,10 +318,12 @@ function faceUp(g: Game, role: Role): number {
 /**
  * Chance that somebody challenges if `me` claims `role` now, judged from what the table can see
  * and how each opponent has behaved. For a block, `blocking` is the action being blocked: the
- * player behind it has far more reason to call than anyone else.
+ * player behind it has far more reason to call than anyone else. `pair` is a claim of two
+ * (Twins); `doomed` is the victim of an unblockable kill on their last card, who has nothing to
+ * lose by calling and nearly always will.
  */
-export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): number {
-  if (faceUp(g, role) >= COPIES_PER_ROLE) return 1;
+export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act, pair = false, doomed?: Player): number {
+  if (faceUp(g, role) >= COPIES_PER_ROLE - (pair ? 1 : 0)) return 1;
   const foes = opponents(g, me);
   const n = foes.length + 1;
   const base = n === 2 ? TUNE.callRate[2] : n === 3 ? TUNE.callRate[3] : TUNE.callRate.more;
@@ -318,14 +341,28 @@ export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act): 
   const kill = !!blocking && KILLS.includes(blocking.type);
   // A block that is my only way to stay in the game convinces nobody.
   if (kill && liveCards(me).length === 1) heat *= 1.8;
+  if (pair) {
+    // Two of a kind is a rare hand: far more doubted, less so after claiming that character
+    // all along or just after picking cards from the Court.
+    heat *= (1 + 0.3 * faceUp(g, role)) * Math.exp(-0.5 * pairRead(g, me, role));
+  }
 
   let quiet = 1;
   for (const f of foes) {
+    if (f.id === doomed?.id) {
+      quiet *= 0.04;
+      continue;
+    }
     const fd = dossierOf(g, f.id);
     // How much more (or less) than expected this opponent has been calling.
-    const habit = (fd.challenged + base * prior) / (fd.faced + prior) / base;
+    let habit = (fd.challenged + base * prior) / (fd.faced + prior) / base;
     let q: number;
-    if (blocking) q = f.id === blocking.actorId ? (kill ? TUNE.killBlockCallRate : TUNE.blockCallRate) : base * 0.4;
+    if (pair) {
+      // Pair claims are called on their own rarity more than on anyone's habit.
+      habit = Math.sqrt(habit);
+      const pq = n === 2 ? PAIR_CALL[2] : n === 3 ? PAIR_CALL[3] : PAIR_CALL.more;
+      q = blocking ? (f.id === blocking.actorId ? PAIR_BLOCK_CALL : 0.6 * pq) : pq * (liveCards(f).length === 1 ? 0.8 : 1);
+    } else if (blocking) q = f.id === blocking.actorId ? (kill ? TUNE.killBlockCallRate : TUNE.blockCallRate) : base * 0.4;
     else q = base * (liveCards(f).length === 1 ? 0.7 : 1);
     quiet *= 1 - Math.min(0.92, q * habit * heat);
   }
@@ -380,11 +417,12 @@ function reach(bot: Player, gain: number): number {
 
 /** Chance nobody blocks `action` (aimed at `t`, if targeted). */
 function openChance(g: Game, bot: Player, action: ActionType, t?: Player): number {
-  const info = ACTIONS[action];
+  const scope = blockScope(g, action);
   const blockedBy = blockersOf(g, action);
-  if (info.blockers === "none" || !blockedBy.length) return 1;
-  if (info.blockers === "target") {
+  if (scope === "none" || !blockedBy.length) return 1;
+  if (scope === "target") {
     if (!t) return 1;
+    if (pairBlockOf(g, action)) return pairBlockOpenChance(g, bot, t, blockedBy);
     let lacks = 1;
     for (const r of blockedBy) lacks *= 1 - holdChance(g, bot, t, r);
     const bluffs = KILLS.includes(action) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
@@ -408,8 +446,11 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       return 2 + reach(bot, 2);
     case "tax":
       return 3 + reach(bot, 3);
-    case "steal": {
-      const amount = Math.min(2, t?.coins ?? 0);
+    case "windfall":
+      return TAKE_AMOUNT.windfall! + reach(bot, TAKE_AMOUNT.windfall!);
+    case "steal":
+    case "plunder": {
+      const amount = Math.min(STEAL_AMOUNT[action]!, t?.coins ?? 0);
       if (!t || amount === 0) return null;
       let v = amount * (1 + rivalry(g)) + reach(bot, amount);
       // Keeps them from affording a Coup next turn.
@@ -417,14 +458,20 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       return v;
     }
     case "assassinate":
+    case "ambush":
       // The same kill as a Coup for 4 coins less.
-      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.assassinate.cost) : null;
+      return t ? 0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS[action].cost) : null;
     case "coup":
       return t ? 0.55 * killValue(g, t) + 1.5 + ACTIONS.coup.cost : null;
     case "exchange": {
       // Worth more the weaker the hand.
       const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
       return 0.6 + 0.55 * weakness;
+    }
+    case "grandExchange": {
+      // Four cards to choose from beat two.
+      const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
+      return 1.2 + 0.7 * weakness;
     }
   }
 }
@@ -442,15 +489,19 @@ function harm(g: Game, bot: Player, act: Act, cards = liveCards(bot).length): nu
   const mine = act.targetId === bot.id;
   switch (act.type) {
     case "assassinate":
+    case "ambush":
     case "coup":
       return mine ? ownLoss(cards) : 0;
     case "steal":
-      return mine ? Math.min(2, bot.coins) * (1 + rivalry(g)) : 0;
+    case "plunder":
+      return mine ? Math.min(STEAL_AMOUNT[act.type]!, bot.coins) * (1 + rivalry(g)) : 0;
     case "tax":
-      return 3 * rivalry(g);
+    case "windfall":
+      return TAKE_AMOUNT[act.type]! * rivalry(g);
     case "foreignAid":
       return 2 * rivalry(g);
     case "exchange":
+    case "grandExchange":
       return rivalry(g);
     default:
       return 0;
@@ -483,12 +534,16 @@ export function chooseMove(g: Game, bot: Player): Move {
     case "respondBlock":
       return respondToBlock(g, bot, ph);
     case "challengeDefense": {
-      const proof = bot.cards.findIndex((c) => !c.revealed && (ph.anyOf ?? [ph.claimedRole]).includes(c.role));
+      const roles = ph.anyOf ?? [ph.claimedRole];
+      // A pair (Twins) is proven only by holding both; otherwise give up the card worth least.
+      const proof = ph.pair && !roles.some((r) => backs(bot, r, true)) ? -1 : bot.cards.findIndex((c) => !c.revealed && roles.includes(c.role));
       return { type: "reveal", cardIndex: proof >= 0 ? proof : leastValuableCard(g, bot) };
     }
     case "loseInfluence":
       return { type: "reveal", cardIndex: leastValuableCard(g, bot) };
     case "exchange": {
+      // Twins: two of a kind may be worth keeping as a pair.
+      if (plays(g, "twins") && ph.keepCount === 2) return { type: "exchange", keep: chooseKeepPair(ph.options, (r) => keepValue(g, bot, r)) };
       const ranked = ph.options
         .map((role, i) => ({ role, i, v: keepValue(g, bot, role) }))
         .sort((a, b) => b.v - a.v);
@@ -513,14 +568,16 @@ function chooseAction(g: Game, bot: Player): Move {
       if (w === null) continue;
       let ev = w;
       if (info.claim) {
-        const risk = challengeRisk(g, bot, info.claim);
-        if (hasRole(bot, info.claim)) {
+        // The victim of an unblockable kill on their last card will nearly always call it.
+        const doomed = t && KILLS.includes(action) && !blockersOf(g, action).length && liveCards(t).length === 1 ? t : undefined;
+        const risk = challengeRisk(g, bot, info.claim, undefined, info.pair, doomed);
+        if (backs(bot, info.claim, info.pair)) {
           // Being called on the truth costs the caller a card.
           ev = w + risk * 0.6 * TUNE.card * share(g);
         } else {
           if (risk >= 1) continue;
           // Caught: the action fails, its cost comes back, and a card is gone.
-          ev = (1 - risk) * w - risk * ownLoss(liveCards(bot).length) - reluctance(bot);
+          ev = (1 - risk) * w - risk * ownLoss(liveCards(bot).length) - reluctance(bot) - (info.pair ? PAIR_RELUCTANCE : 0);
         }
       }
       options.push({ move: { type: "action", action, ...(t ? { targetId: t.id } : {}) }, ev });
@@ -541,22 +598,29 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
   const backfire = ownLoss(cards) + harm(g, bot, act, cards - 1);
 
   const options: Option[] = [{ move: { type: "pass" }, ev: -hurt }];
+  const blockers = blockOptions(g, bot);
 
   if (info.claim && canChallenge(g, bot)) {
-    const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act)));
+    const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act), info.pair));
     if (p >= 1) return { type: "challenge" };
-    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * TUNE.caution + doubt(bot) + TUNE.zeal * crowd(g) });
+    // On my last card against a kill I cannot block, losing the challenge costs no more than
+    // letting it land: nothing to lose by calling.
+    const doomed = act.targetId === bot.id && KILLS.includes(act.type) && cards === 1 && !blockers.length;
+    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * (doomed ? 1 : TUNE.caution) + doubt(bot) + TUNE.zeal * crowd(g) });
   }
 
   // One block claims every character that could make it; show the one held, or the safest lie.
-  const blockers = blockOptions(g, bot);
+  // Bulwark (Twins) claims two of them.
   if (blockers.length) {
-    const held = blockers.find((r) => hasRole(bot, r));
-    const risk = Math.min(...blockers.map((r) => challengeRisk(g, bot, r, act)));
+    const pairBlock = !!pairBlockOf(g, act.type);
+    const held = blockers.find((r) => backs(bot, r, pairBlock));
+    const risk = Math.min(...blockers.map((r) => challengeRisk(g, bot, r, act, pairBlock)));
     if (held) {
       options.push({ move: { type: "block", role: held }, ev: risk * 0.5 * foeLoss(g, actor) });
     } else if (risk < 1) {
-      options.push({ move: { type: "block", role: blockers[0] }, ev: -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) });
+      // A bluffed Bulwark risks both cards at once: it is very rarely worth it.
+      const ev = -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) - (pairBlock ? 3 * PAIR_RELUCTANCE : 0);
+      options.push({ move: { type: "block", role: blockers[0] }, ev });
     }
   }
   return pick(options, TUNE.responseTemp);
@@ -566,11 +630,14 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
 function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respondBlock" }>): Move {
   const act = ph.act;
   const blocker = g.players.find((p) => p.id === ph.block.blockerId)!;
-  const p = hunch(suspicion(g, bot, blocker, ph.block.anyOf ?? ph.block.role, trustInBlock(g, act, blocker)));
+  const p = hunch(suspicion(g, bot, blocker, ph.block.anyOf ?? ph.block.role, trustInBlock(g, act, blocker), ph.block.pair));
   if (p >= 1) return { type: "challenge" };
 
   let win = foeLoss(g, blocker);
-  if (act.actorId === bot.id) {
+  if (ph.block.pair && act.type === "coup") {
+    // A caught Bulwark costs the blocker a card for the lie, then the Coup takes the other.
+    win += aliveCount(g) === 2 ? TUNE.win : 13 * share(g);
+  } else if (act.actorId === bot.id) {
     // My action goes ahead after all.
     const target = g.players.find((x) => x.id === act.targetId);
     win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (KILLS.includes(act.type) ? 0.5 : 1);

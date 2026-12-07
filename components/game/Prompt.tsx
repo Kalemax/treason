@@ -4,9 +4,11 @@ import { PlayingCard, RoleAvatar } from "@/components/cards";
 import type { Act } from "@/lib/engine";
 import { ACTIONS, ROLES, type ActionType, type Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { pairBlockOf, pairName, pairTitle } from "@/lib/variants/twins";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
 import { playerName, roleStyle, type Send } from "./shared";
+import { PairMark } from "./variants/Twins";
 
 /** Three gently pulsing dots: someone is thinking. */
 function Dots() {
@@ -44,10 +46,15 @@ function WaitingOn({ names, label = "Waiting on" }: { names: string[]; label?: s
   );
 }
 
-/** The claimed character, staged: a face-up card for a claim, an icon for a plain action. */
-function ClaimArt({ role, action }: { role?: Role; action: ActionType }) {
+/** The claimed character, staged: a face-up card for a claim (two for a pair), an icon for a plain action. */
+function ClaimArt({ role, action, pair }: { role?: Role; action: ActionType; pair?: boolean }) {
   return (
-    <div className="claim-art">
+    <div className={`claim-art${pair ? " is-pair" : ""}`}>
+      {role && pair && (
+        <span className="claim-twin" aria-hidden="true">
+          <PlayingCard role={role} size="md" />
+        </span>
+      )}
       {role ? (
         <PlayingCard role={role} size="md" />
       ) : (
@@ -62,6 +69,7 @@ function ClaimArt({ role, action }: { role?: Role; action: ActionType }) {
 /** Shared layout for "someone claims X": art on the left, the claim on the right, choices below. */
 function ClaimStage({
   role,
+  pair,
   action,
   eyebrow,
   actor,
@@ -72,6 +80,8 @@ function ClaimStage({
   children,
 }: {
   role?: Role;
+  /** Twins: two of `role` are claimed. */
+  pair?: boolean;
   /** Overrides the claimed character's name (a block names every character it claims). */
   roleLabel?: string;
   action: ActionType;
@@ -85,13 +95,13 @@ function ClaimStage({
   return (
     <div key={`claim-${eyebrow}`} className={`prompt prompt-claim${modifier ? ` ${modifier}` : ""}`} style={role ? roleStyle(role) : undefined}>
       <div className="claim-body">
-        <ClaimArt role={role} action={action} />
+        <ClaimArt role={role} action={action} pair={pair} />
         <div className="claim-text">
           <p className="prompt-eyebrow left">{eyebrow}</p>
           <p className="claim-who">
             <strong>{actor}</strong> {verb}
           </p>
-          <p className="claim-role">{roleLabel ?? (role ? ROLES[role].name : ACTIONS[action].label)}</p>
+          <p className="claim-role">{roleLabel ?? (role ? (pair ? pairTitle(role) : ROLES[role].name) : ACTIONS[action].label)}</p>
           <p className="claim-rest">{rest}</p>
         </div>
       </div>
@@ -123,6 +133,14 @@ function actPhrase(act: Act, who: (id?: string | null) => ReactNode): ReactNode 
       return <>against {who(act.targetId)}</>;
     case "income":
       return <>1 coin</>;
+    case "windfall":
+      return <>for a Windfall: 5 coins from the Treasury</>;
+    case "ambush":
+      return <>to ambush {who(act.targetId)}, which cannot be blocked</>;
+    case "plunder":
+      return <>to plunder up to 4 coins from {who(act.targetId)}</>;
+    case "grandExchange":
+      return <>for a Grand Exchange: draw 4 from the Court</>;
   }
 }
 
@@ -186,10 +204,15 @@ export function Prompt({
       const blockStage = !phase.challengeAllowed;
       const iAmActor = act.actorId === view.youId;
       const targetIsMe = !!act.targetId && act.targetId === view.youId;
+      // Twins: a Coup aimed at a player with two cards waits on them alone, to claim Bulwark or not.
+      const bulwark = pairBlockOf(view, act.type);
 
       let stakes: string | null = null;
       if (mine && you) {
-        if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
+        if (targetIsMe && bulwark) stakes = "Allow it and you lose a card. Claim two Wardens to stop it, but if you are called without them you lose both.";
+        else if (targetIsMe && act.type === "ambush") stakes = "Let it through and you lose a card. It cannot be blocked.";
+        else if (targetIsMe && act.type === "plunder") stakes = "Let it through and you lose up to 4 coins.";
+        else if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
         else if (!you.canChallenge && you.blockOptions.length) stakes = `Only a ${claimNames(you.blockOptions)} can stop it.`;
       }
@@ -197,6 +220,7 @@ export function Prompt({
       return (
         <ClaimStage
           role={claim}
+          pair={ACTIONS[act.type].pair}
           action={act.type}
           eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim ? "A claim" : "An action"}
           modifier={targetIsMe ? "is-target" : undefined}
@@ -204,9 +228,13 @@ export function Prompt({
           verb={claim ? (iAmActor ? "claim" : "claims") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
           rest={actPhrase(act, (id) => who(id))}
         >
-          {blockStage && act.targetId && (
+          {blockStage && act.targetId && !(bulwark && targetIsMe && mine) && (
             <p className="claim-note">
-              The claim stands. {who(act.targetId, true)} may still block.
+              {bulwark ? (
+                <>Nobody can challenge a Coup. {who(act.targetId, true)} may block it by claiming two Wardens.</>
+              ) : (
+                <>The claim stands. {who(act.targetId, true)} may still block.</>
+              )}
             </p>
           )}
           {mine && you ? (
@@ -230,12 +258,10 @@ export function Prompt({
                     onClick={() => send({ type: "block" })}
                   >
                     <span className="block-avatars">
-                      {you.blockOptions.map((r) => (
-                        <RoleAvatar key={r} role={r} size={28} />
-                      ))}
+                      {you.blockOptions.map((r) => (bulwark ? <PairMark key={r} role={r} size={24} /> : <RoleAvatar key={r} role={r} size={28} />))}
                     </span>
                     <span className="block-text">
-                      Block <small>as {claimNames(you.blockOptions)}</small>
+                      Block <small>as {bulwark ? `${pairName(you.blockOptions)} (${bulwark})` : claimNames(you.blockOptions)}</small>
                     </span>
                   </button>
                 )}
@@ -256,10 +282,13 @@ export function Prompt({
       const mine = me && phase.awaiting.includes(me.id);
       const blockerIsMe = phase.block.blockerId === view.youId;
       const actorIsMe = phase.act.actorId === view.youId;
+      // Twins: Bulwark claims two Wardens.
+      const pairBlock = phase.block.pair ? pairBlockOf(view, phase.act.type) : undefined;
       return (
         <ClaimStage
           role={phase.block.role}
-          roleLabel={claimNames(phase.block.anyOf ?? [phase.block.role])}
+          pair={phase.block.pair}
+          roleLabel={phase.block.pair ? undefined : claimNames(phase.block.anyOf ?? [phase.block.role])}
           action={phase.act.type}
           eyebrow={actorIsMe ? "You are blocked" : blockerIsMe ? "Your block" : "Block"}
           modifier="is-block"
@@ -268,6 +297,7 @@ export function Prompt({
           rest={
             <>
               to block {actorIsMe ? <span className="is-you">your</span> : <>{who(phase.act.actorId)}&apos;s</>} {ACTIONS[phase.act.type].label}
+              {pairBlock && <span className="claim-tag">{pairBlock}</span>}
             </>
           }
         >
@@ -295,7 +325,11 @@ export function Prompt({
 
     case "challengeDefense": {
       const meDefending = me?.id === phase.defenderId;
-      const claimed = claimNames(phase.anyOf ?? [phase.claimedRole]);
+      const pair = !!phase.pair;
+      const claimed = pair ? pairName(phase.anyOf ?? [phase.claimedRole]) : claimNames(phase.anyOf ?? [phase.claimedRole]);
+      // Twins: a pair is proven only by showing both copies.
+      const copies = me ? me.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed && x.c.role && (phase.anyOf ?? [phase.claimedRole]).includes(x.c.role)) : [];
+      const canProvePair = pair && copies.length >= 2 && copies.every((x) => x.c.role === copies[0].c.role);
       return (
         <div key="challenge" className={`prompt prompt-challenge${meDefending ? " is-me" : ""}`} style={roleStyle(phase.claimedRole)}>
           <p className="challenge-banner">Challenge!</p>
@@ -304,12 +338,24 @@ export function Prompt({
             {meDefending ? <span className="is-you">your</span> : <>{who(phase.defenderId)}&apos;s</>}
           </p>
           <p className="challenge-role">
-            {(phase.anyOf ?? [phase.claimedRole]).map((r) => (
-              <RoleAvatar key={r} role={r} size={40} />
-            ))}
-            {claimed}
+            {(phase.anyOf ?? [phase.claimedRole]).map((r) => (pair ? <PairMark key={r} role={r} size={34} /> : <RoleAvatar key={r} role={r} size={40} />))}
+            {pair ? pairTitle(phase.claimedRole) : claimed}
           </p>
-          {meDefending ? (
+          {meDefending && pair ? (
+            canProvePair ? (
+              <button className="btn primary prove-pair" disabled={busy} onClick={() => send({ type: "reveal", cardIndex: copies[0].i })}>
+                Show both {ROLES[copies[0].c.role!].name}s
+              </button>
+            ) : (
+              <p className="pick-below">
+                <PointDown />
+                <span>
+                  No pair to show. <strong>Pick a card to lose.</strong>
+                </span>
+                <PointDown />
+              </p>
+            )
+          ) : meDefending ? (
             <p className="pick-below">
               <PointDown />
               <span>
@@ -319,7 +365,7 @@ export function Prompt({
             </p>
           ) : (
             <p className="wait-line">
-              {who(phase.defenderId, true)} {phase.defenderId === view.youId ? "reveal" : "is revealing"} a card <Dots />
+              {who(phase.defenderId, true)} {phase.defenderId === view.youId ? "reveal" : "is revealing"} {pair ? "both cards, or one to lose" : "a card"} <Dots />
             </p>
           )}
         </div>
@@ -352,10 +398,10 @@ export function Prompt({
 
     case "exchange":
       if (me?.id === phase.act.actorId && phase.options)
-        return <ExchangePicker options={phase.options} keepCount={phase.keepCount} send={send} busy={busy} />;
+        return <ExchangePicker title={ACTIONS[phase.act.type].label} options={phase.options} keepCount={phase.keepCount} send={send} busy={busy} />;
       return (
         <div key="exchange-other" className="prompt prompt-wait prompt-exchange-other" style={roleStyle("envoy")}>
-          <p className="prompt-eyebrow">Exchange</p>
+          <p className="prompt-eyebrow">{ACTIONS[phase.act.type].label}</p>
           <div className="shuffle" aria-hidden="true">
             <PlayingCard role={null} size="sm" />
             <span className="shuffle-mid">

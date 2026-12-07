@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { ROLES, type Role } from "@/lib/roles";
+import { PAIR_CARD_TEXT, playsTwins } from "@/lib/variants/twins";
 import { PORTRAITS } from "./portraits";
 
 /** Small heater-shield glyph, drawn in currentColor. */
@@ -71,10 +72,11 @@ function FrameOrnaments() {
  * Fills the width of its parent (aspect 5:7). Below ~130px wide it switches to a compact layout:
  * the rules text is dropped and the portrait fills the card.
  */
-export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
+export function CardFace({ role, dim = false, variant }: { role: Role; dim?: boolean; variant?: string }) {
   const r = ROLES[role];
   const Portrait = PORTRAITS[role];
-  const rules = [r.action, r.block].filter(Boolean).join(" ");
+  // Twins: the card also grants its pair power (read out, not printed).
+  const rules = [r.action, r.block, playsTwins({ variant }) ? PAIR_CARD_TEXT[role] : undefined].filter(Boolean).join(" ");
   const onlyBlock = !r.action && !!r.block;
   return (
     <div

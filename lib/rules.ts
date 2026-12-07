@@ -2,8 +2,9 @@
 // the bots and the screens ask these instead of reading the base tables in lib/roles.ts directly,
 // so a variant changes the game by changing one of these functions. With no variant (or the
 // base game) each returns exactly the base table.
-import { ACTION_ORDER, ACTIONS, ALL_ROLES, COPIES_PER_ROLE, type ActionType, type Role } from "./roles";
+import { ACTION_ORDER, ACTIONS, ALL_ROLES, COPIES_PER_ROLE, type ActionInfo, type ActionType, type Role } from "./roles";
 import type { VariantId } from "./variant";
+import { PAIR_ACTIONS, pairBlockOf, playsTwins } from "./variants/twins";
 
 /** Anything that knows its variant: a Game on the server, a GameView on the client. */
 export interface RulesSubject {
@@ -21,13 +22,23 @@ export function courtSize(g: RulesSubject): number {
 }
 
 /** The actions on offer in this game, in the order the action picker shows them. */
-export function actionsInPlay(_g: RulesSubject): ActionType[] {
+export function actionsInPlay(g: RulesSubject): ActionType[] {
+  // Twins adds the pair actions.
+  if (playsTwins(g)) return [...ACTION_ORDER, ...PAIR_ACTIONS];
   return ACTION_ORDER;
 }
 
 /** The characters that can block `action` in this game. */
-export function blockersOf(_g: RulesSubject, action: ActionType): Role[] {
+export function blockersOf(g: RulesSubject, action: ActionType): Role[] {
+  // Twins: the target of a Coup may block it with two Wardens (Bulwark).
+  if (pairBlockOf(g, action)) return ["warden"];
   return ACTIONS[action].blockedBy;
+}
+
+/** Who may block `action` in this game: anyone, only its target, or nobody. */
+export function blockScope(g: RulesSubject, action: ActionType): ActionInfo["blockers"] {
+  if (pairBlockOf(g, action)) return "target";
+  return ACTIONS[action].blockers;
 }
 
 /** What `action` costs `p` right now. */

@@ -10,7 +10,12 @@ export type ActionType =
   | "tax"
   | "assassinate"
   | "steal"
-  | "exchange";
+  | "exchange"
+  // Twins (lib/variants/twins.ts): the actor claims to hold two of the same character.
+  | "windfall"
+  | "ambush"
+  | "plunder"
+  | "grandExchange";
 
 export interface RoleInfo {
   name: string;
@@ -76,6 +81,8 @@ export interface ActionInfo {
   needsTarget: boolean;
   /** Character the actor must claim, if any. Claimed actions can be challenged. */
   claim?: Role;
+  /** Twins: the actor claims to hold two of `claim`, not one. Needs two face-down cards. */
+  pair?: boolean;
   /** Characters that can block this action. */
   blockedBy: Role[];
   /** Who may block: anyone, or only the target. */
@@ -117,6 +124,19 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
     blockedBy: [],
     blockers: "none",
   },
+  // Twins only: in play when the game's variant offers them (see actionsInPlay in lib/rules.ts).
+  windfall: { label: "Windfall", cost: 0, needsTarget: false, claim: "magnate", pair: true, blockedBy: [], blockers: "none" },
+  ambush: { label: "Ambush", cost: 3, needsTarget: true, claim: "shade", pair: true, blockedBy: [], blockers: "none" },
+  plunder: {
+    label: "Plunder",
+    cost: 0,
+    needsTarget: true,
+    claim: "corsair",
+    pair: true,
+    blockedBy: ["corsair", "envoy"],
+    blockers: "target",
+  },
+  grandExchange: { label: "Grand Exchange", cost: 0, needsTarget: false, claim: "envoy", pair: true, blockedBy: [], blockers: "none" },
 };
 
 export const ACTION_ORDER: ActionType[] = [

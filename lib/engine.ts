@@ -23,7 +23,8 @@ import {
   type Dossier,
 } from "./dossier";
 import { isVariantId, type VariantId } from "./variant";
-import { actionsInPlay, blockersOf, costOf, courtRoles } from "./rules";
+import { actionsInPlay, blockersOf, blockScope, costOf, courtRoles } from "./rules";
+import { EXCHANGE_DRAW, STEAL_AMOUNT, TAKE_AMOUNT, pairBlockOf, pairName, pairProof } from "./variants/twins";
 
 export interface Card {
   role: Role;
@@ -56,6 +57,8 @@ export interface Flash {
   id: number;
   playerId: string;
   role: Role;
+  /** How many were shown: 2 when a pair claim (Twins) was proven. Absent means 1. */
+  count?: number;
 }
 
 export interface Act {
@@ -76,6 +79,8 @@ export interface Block {
    * blocks saved before this existed, which claim `role` alone.
    */
   anyOf?: Role[];
+  /** Twins: the blocker claims two of one of these characters (Bulwark), not one. */
+  pair?: boolean;
 }
 
 export type Next =
@@ -97,6 +102,8 @@ export type Phase =
       claimedRole: Role;
       /** Showing any of these proves the claim (a block claims any of its blockers). */
       anyOf?: Role[];
+      /** Twins: two of one of them were claimed, and only showing both proves it. */
+      pair?: boolean;
     }
   | { type: "loseInfluence"; playerId: string; reason: string; next: Next }
   | { type: "exchange"; act: Act; options: Role[]; keepCount: number }
@@ -422,7 +429,8 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 export function availableActions(g: Game, p: Player): ActionType[] {
   if (g.phase.type !== "action" || g.currentPlayerId !== p.id) return [];
   if (p.coins >= MUST_COUP_AT) return ["coup"];
-  return actionsInPlay(g).filter((a) => p.coins >= costOf(g, a, p));
+  // A pair claim (Twins) needs two face-down cards.
+  return actionsInPlay(g).filter((a) => p.coins >= costOf(g, a, p) && (!ACTIONS[a].pair || influence(p) >= 2));
 }
 
 function declareAction(g: Game, me: Player, type: ActionType, targetId?: string): void {
@@ -455,13 +463,19 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     assassinate: `${me.name} claims Shade and pays 3 to assassinate ${t}.`,
     steal: `${me.name} claims Corsair to steal from ${t}.`,
     exchange: `${me.name} claims Envoy to exchange with the Court.`,
+    windfall: `${me.name} claims two Magnates for a Windfall.`,
+    ambush: `${me.name} claims two Shades and pays 3 to ambush ${t}.`,
+    plunder: `${me.name} claims two Corsairs to plunder ${t}.`,
+    grandExchange: `${me.name} claims two Envoys for a Grand Exchange.`,
   };
   log(g, desc[type]);
 
-  if (!info.claim && info.blockers === "none") {
+  if (!info.claim && blockScope(g, type) === "none") {
     // Income and Coup cannot be challenged or blocked.
     return resolveAction(g, act);
   }
+  // Twins: nobody can challenge a Coup, but its target may answer it with Bulwark.
+  if (!info.claim && blockScope(g, type) === "target") return continueAction(g, act);
 
   const others = alivePlayers(g)
     .filter((p) => p.id !== me.id)
@@ -472,15 +486,19 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
 
 /** Called after an action's claim has survived (or skipped) the challenge stage. */
 function continueAction(g: Game, act: Act): void {
-  const info = ACTIONS[act.type];
-  if (info.blockers === "target" && act.targetId && !act.targetDeclinedBlock) {
+  if (blockScope(g, act.type) === "target" && act.targetId && !act.targetDeclinedBlock) {
     const target = getPlayer(g, act.targetId);
-    if (isAlive(target)) {
+    if (isAlive(target) && canClaimBlock(g, act.type, target)) {
       g.phase = { type: "respondAction", act, awaiting: [target.id], challengeAllowed: false };
       return;
     }
   }
   resolveAction(g, act);
+}
+
+/** Whether `p` could claim a block of `type` at all: a pair block (Twins) needs two cards. */
+function canClaimBlock(g: Game, type: ActionType, p: Player): boolean {
+  return !pairBlockOf(g, type) || influence(p) >= 2;
 }
 
 function resolveAction(g: Game, act: Act): void {
@@ -524,6 +542,27 @@ function resolveAction(g: Game, act: Act): void {
       g.phase = { type: "exchange", act, options: [...hand, ...drawn], keepCount: hand.length };
       return;
     }
+    // Twins: the pair powers.
+    case "windfall":
+      actor.coins += TAKE_AMOUNT.windfall!;
+      log(g, `${actor.name} collects a Windfall (+${TAKE_AMOUNT.windfall}).`);
+      return endTurn(g);
+    case "plunder": {
+      const amount = target && isAlive(target) ? Math.min(STEAL_AMOUNT.plunder!, target.coins) : 0;
+      if (target) target.coins -= amount;
+      actor.coins += amount;
+      log(g, `${actor.name} plunders ${amount} coin${amount === 1 ? "" : "s"}${target ? ` from ${target.name}` : ""}.`);
+      return endTurn(g);
+    }
+    case "ambush":
+      if (target && isAlive(target)) return loseInfluence(g, target, `${actor.name} ambushed you.`, { kind: "endTurn" });
+      return endTurn(g);
+    case "grandExchange": {
+      const drawn = drawFromCourt(g, EXCHANGE_DRAW.grandExchange!);
+      const hand = actor.cards.filter((c) => !c.revealed).map((c) => c.role);
+      g.phase = { type: "exchange", act, options: [...hand, ...drawn], keepCount: hand.length };
+      return;
+    }
   }
 }
 
@@ -553,10 +592,11 @@ function pass(g: Game, me: Player): void {
     const info = ACTIONS[phase.act.type];
     if (me.id === phase.act.targetId) phase.act.targetDeclinedBlock = true;
     // Letting it happen says something about what you hold.
-    if (info.blockers === "anyone" || (info.blockers === "target" && me.id === phase.act.targetId))
+    const scope = blockScope(g, phase.act.type);
+    if (scope === "anyone" || (scope === "target" && me.id === phase.act.targetId))
       noteDeclinedBlock(g, me.id, blockersOf(g, phase.act.type), DECLINE_TELL[phase.act.type] ?? 0.6);
     if (phase.awaiting.length === 0) {
-      if (phase.challengeAllowed && info.claim) noteStood(g, phase.act.actorId, info.claim);
+      if (phase.challengeAllowed && info.claim) noteStood(g, phase.act.actorId, info.claim, info.pair);
       resolveAction(g, phase.act);
     }
     return;
@@ -566,7 +606,8 @@ function pass(g: Game, me: Player): void {
     phase.awaiting = phase.awaiting.filter((id) => id !== me.id);
     if (phase.awaiting.length === 0) {
       const blocker = getPlayer(g, phase.block.blockerId);
-      noteStoodAny(g, blocker.id, phase.block.anyOf ?? [phase.block.role]);
+      if (phase.block.pair) noteStood(g, blocker.id, phase.block.role, true);
+      else noteStoodAny(g, blocker.id, phase.block.anyOf ?? [phase.block.role]);
       log(g, `${blocker.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
       endTurn(g);
     }
@@ -576,7 +617,8 @@ function pass(g: Game, me: Player): void {
 }
 
 /** How loudly passing up a block says "I don't hold the blocker" (see lib/dossier.ts). */
-const DECLINE_TELL: Partial<Record<ActionType, number>> = { assassinate: 2.5, steal: 0.9, foreignAid: 0.12 };
+// Twins: passing up Bulwark only says "not two Wardens", a faint hint about holding one.
+const DECLINE_TELL: Partial<Record<ActionType, number>> = { assassinate: 2.5, steal: 0.9, foreignAid: 0.12, plunder: 0.9, coup: 0.15 };
 
 export function canChallenge(g: Game, p: Player): boolean {
   const phase = g.phase;
@@ -588,9 +630,9 @@ export function canChallenge(g: Game, p: Player): boolean {
 export function blockOptions(g: Game, p: Player): Role[] {
   const phase = g.phase;
   if (phase.type !== "respondAction" || !phase.awaiting.includes(p.id)) return [];
-  const info = ACTIONS[phase.act.type];
-  if (info.blockers === "anyone") return blockersOf(g, phase.act.type);
-  if (info.blockers === "target" && phase.act.targetId === p.id) return blockersOf(g, phase.act.type);
+  const scope = blockScope(g, phase.act.type);
+  if (scope === "anyone") return blockersOf(g, phase.act.type);
+  if (scope === "target" && phase.act.targetId === p.id && canClaimBlock(g, phase.act.type, p)) return blockersOf(g, phase.act.type);
   return [];
 }
 
@@ -602,16 +644,18 @@ function challenge(g: Game, me: Player): void {
     const act = phase.act;
     const actor = getPlayer(g, act.actorId);
     const claimedRole = ACTIONS[act.type].claim!;
+    const pair = !!ACTIONS[act.type].pair;
     if (act.targetId && act.targetId !== me.id && !phase.awaiting.includes(act.targetId)) {
       act.targetDeclinedBlock = true;
     }
-    log(g, `${me.name} challenges ${actor.name}'s ${roleName(claimedRole)}.`);
-    return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole });
+    log(g, `${me.name} challenges ${actor.name}'s ${pair ? pairName(claimedRole) : roleName(claimedRole)}.`);
+    return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole, ...(pair ? { pair } : {}) });
   }
   if (phase.type === "respondBlock") {
     const blocker = getPlayer(g, phase.block.blockerId);
     const anyOf = phase.block.anyOf ?? [phase.block.role];
-    log(g, `${me.name} challenges ${blocker.name}'s ${claimName(anyOf)}.`);
+    const pair = !!phase.block.pair;
+    log(g, `${me.name} challenges ${blocker.name}'s ${pair ? pairName(anyOf) : claimName(anyOf)}.`);
     return startChallenge(g, {
       act: phase.act,
       block: phase.block,
@@ -619,6 +663,7 @@ function challenge(g: Game, me: Player): void {
       defenderId: blocker.id,
       claimedRole: phase.block.role,
       ...(anyOf.length > 1 ? { anyOf } : {}),
+      ...(pair ? { pair } : {}),
     });
   }
 }
@@ -633,10 +678,13 @@ function block(g: Game, me: Player, role?: Role): void {
   const anyOf = blockOptions(g, me);
   if (!anyOf.length || (role && !anyOf.includes(role))) throw new GameError("You can't block that way");
   const actor = getPlayer(g, phase.act.actorId);
-  log(g, `${me.name} blocks ${actor.name}'s ${ACTIONS[phase.act.type].label} claiming ${claimName(anyOf)}.`);
+  // Twins: a pair block (Bulwark) claims two of one of its characters.
+  const pairBlock = pairBlockOf(g, phase.act.type);
+  const claimed = pairBlock ? `${pairName(anyOf)} (${pairBlock})` : claimName(anyOf);
+  log(g, `${me.name} blocks ${actor.name}'s ${ACTIONS[phase.act.type].label} claiming ${claimed}.`);
   // Nobody challenged the action's own claim before the block came in.
   const claim = ACTIONS[phase.act.type].claim;
-  if (phase.challengeAllowed && claim) noteStood(g, actor.id, claim);
+  if (phase.challengeAllowed && claim) noteStood(g, actor.id, claim, ACTIONS[phase.act.type].pair);
   const others = alivePlayers(g)
     .filter((p) => p.id !== me.id)
     .map((p) => p.id);
@@ -644,7 +692,7 @@ function block(g: Game, me: Player, role?: Role): void {
   g.phase = {
     type: "respondBlock",
     act: phase.act,
-    block: { blockerId: me.id, role: role ?? anyOf[0], ...(anyOf.length > 1 ? { anyOf } : {}) },
+    block: { blockerId: me.id, role: role ?? anyOf[0], ...(anyOf.length > 1 ? { anyOf } : {}), ...(pairBlock ? { pair: true } : {}) },
     awaiting: others,
   };
 }
@@ -653,13 +701,13 @@ function block(g: Game, me: Player, role?: Role): void {
 
 function startChallenge(
   g: Game,
-  c: { act: Act; block?: Block; challengerId: string; defenderId: string; claimedRole: Role; anyOf?: Role[] },
+  c: { act: Act; block?: Block; challengerId: string; defenderId: string; claimedRole: Role; anyOf?: Role[]; pair?: boolean },
 ) {
   g.phase = { type: "challengeDefense", ...c };
   const defender = getPlayer(g, c.defenderId);
-  // With a single card that can't prove the claim there's no decision to make.
+  // With a single card that can't prove the claim there's no decision to make (nor a pair).
   const live = defender.cards.map((card, i) => ({ card, i })).filter((x) => !x.card.revealed);
-  if (live.length === 1 && !provenBy(c).includes(live[0].card.role)) {
+  if (live.length === 1 && (c.pair || !provenBy(c).includes(live[0].card.role))) {
     reveal(g, defender, live[0].i);
   }
 }
@@ -680,13 +728,19 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     if (phase.defenderId !== me.id) throw new GameError("You aren't being challenged");
     const challenger = getPlayer(g, phase.challengerId);
 
-    if (provenBy(phase).includes(card.role)) {
-      // Proven: shuffle the card back into the Court and draw a replacement.
-      log(g, `${me.name} reveals ${roleName(card.role)} and wins the challenge.`);
-      noteProven(g, me.id, card.role);
-      g.flash = { id: g.logSeq, playerId: me.id, role: card.role };
-      returnToCourt(g, [card.role]);
-      card.role = drawFromCourt(g, 1)[0];
+    // What proves the claim: the card picked, or for a pair (Twins) both face-down copies.
+    const pair = !!phase.pair;
+    const proof = pair ? pairProof(me.cards, provenBy(phase)) : provenBy(phase).includes(card.role) ? [card] : [];
+
+    if (proof.length) {
+      // Proven: shuffle the card(s) back into the Court and draw replacements.
+      const shown = proof[0].role;
+      log(g, `${me.name} reveals ${pair ? pairName(shown) : roleName(shown)} and wins the challenge.`);
+      noteProven(g, me.id, shown);
+      g.flash = { id: g.logSeq, playerId: me.id, role: shown, ...(pair ? { count: 2 } : {}) };
+      returnToCourt(g, proof.map((c) => c.role));
+      const fresh = drawFromCourt(g, proof.length);
+      proof.forEach((c, i) => (c.role = fresh[i]));
       let next: Next;
       if (phase.block) {
         log(g, `${me.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
@@ -698,8 +752,8 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     }
 
     // Failed (or declined) to prove: the revealed card is the lost influence.
-    log(g, `${me.name} cannot prove the ${claimName(provenBy(phase))} and loses the challenge.`);
-    noteCaught(g, me.id, provenBy(phase));
+    log(g, `${me.name} cannot prove ${pair ? pairName(provenBy(phase)) : `the ${claimName(provenBy(phase))}`} and loses the challenge.`);
+    noteCaught(g, me.id, provenBy(phase), pair);
     revealCard(g, me, cardIndex);
     if (phase.block) {
       if (checkGameOver(g)) return;
