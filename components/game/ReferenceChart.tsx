@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { variantOf, type VariantId } from "@/lib/variant";
+import { shadeReferenceEffect } from "@/lib/variants/shade";
 
 interface Entry {
   role?: Role;
@@ -98,7 +99,7 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
       <h3 className="ref-group">By character</h3>
       <ul className="ref-list">
         {CHARACTERS.map((e) => (
-          <Row key={e.action + (e.role ?? "")} e={e} />
+          <Row key={e.action + (e.role ?? "")} e={e.role === "shade" ? { ...e, effect: shadeReferenceEffect({ variant }) ?? e.effect } : e} />
         ))}
       </ul>
     </section>

@@ -1,5 +1,7 @@
-import type { CSSProperties } from "react";
-import { ROLES, type Role } from "@/lib/roles";
+import { useContext, type CSSProperties } from "react";
+import type { Role } from "@/lib/roles";
+import { roleInfo } from "@/lib/rules";
+import { CardVariant } from "./CardVariant";
 import { PORTRAITS } from "./portraits";
 
 /** Small heater-shield glyph, drawn in currentColor. */
@@ -72,7 +74,7 @@ function FrameOrnaments() {
  * the rules text is dropped and the portrait fills the card.
  */
 export function CardFace({ role, dim = false }: { role: Role; dim?: boolean }) {
-  const r = ROLES[role];
+  const r = roleInfo({ variant: useContext(CardVariant) }, role);
   const Portrait = PORTRAITS[role];
   const rules = [r.action, r.block].filter(Boolean).join(" ");
   const onlyBlock = !r.action && !!r.block;

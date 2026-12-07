@@ -4,6 +4,8 @@ import { PlayingCard, RoleAvatar } from "@/components/cards";
 import type { Act } from "@/lib/engine";
 import { ACTIONS, ROLES, type ActionType, type Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { costOf } from "@/lib/rules";
+import { refundIfBlocked, takesSpoils } from "@/lib/variants/shade";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
 import { playerName, roleStyle, type Send } from "./shared";
@@ -189,7 +191,9 @@ export function Prompt({
 
       let stakes: string | null = null;
       if (mine && you) {
-        if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
+        if (targetIsMe && takesSpoils(view, act.type) && me.cards.filter((c) => !c.revealed).length === 1)
+          stakes = "Let it through and you are exiled. The Shade takes your coins.";
+        else if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
         else if (!you.canChallenge && you.blockOptions.length) stakes = `Only a ${claimNames(you.blockOptions)} can stop it.`;
       }
@@ -273,6 +277,9 @@ export function Prompt({
         >
           {mine ? (
             <>
+              {actorIsMe && refundIfBlocked(view, phase.act.type) && (
+                <p className="claim-stakes">Allow it and your {costOf(view, phase.act.type)} coins come back.</p>
+              )}
               <div className="respond-row">
                 <button className="btn danger respond-btn challenge" disabled={busy} onClick={() => send({ type: "challenge" })}>
                   <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">
