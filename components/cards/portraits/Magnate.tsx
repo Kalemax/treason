@@ -16,7 +16,10 @@ function chainLinks(n: number) {
     const y = u * u * p0[1] + 2 * u * t * c[1] + t * t * p2[1];
     const dx = 2 * u * (c[0] - p0[0]) + 2 * t * (p2[0] - c[0]);
     const dy = 2 * u * (c[1] - p0[1]) + 2 * t * (p2[1] - c[1]);
-    out.push({ x, y, a: (Math.atan2(dy, dx) * 180) / Math.PI, i });
+    // Rounded so the server and the browser print the same attribute (their trig can differ in
+    // the last digit, which React reports as a hydration mismatch).
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    out.push({ x: r(x), y: r(y), a: r((Math.atan2(dy, dx) * 180) / Math.PI), i });
   }
   return out;
 }
