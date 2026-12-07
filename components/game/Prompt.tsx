@@ -7,6 +7,7 @@ import type { GameView, PublicPlayer } from "@/lib/view";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
 import { playerName, roleStyle, type Send } from "./shared";
+import { ConsultWait, DenialChallenge, DeniedMedal, ExaminePrompt, ShowCardPrompt, roseActPhrase, roseStakes } from "./variants/RoseThorn";
 
 /** Three gently pulsing dots: someone is thinking. */
 function Dots() {
@@ -46,10 +47,13 @@ function WaitingOn({ names, label = "Waiting on" }: { names: string[]; label?: s
 
 /** The claimed character, staged: a face-up card for a claim, an icon for a plain action. */
 function ClaimArt({ role, action }: { role?: Role; action: ActionType }) {
+  const denied = ACTIONS[action].denies;
   return (
     <div className="claim-art">
       {role ? (
         <PlayingCard role={role} size="md" />
+      ) : denied ? (
+        <DeniedMedal role={denied} />
       ) : (
         <span className="claim-medal">
           <GeneralIcon action={action} />
@@ -134,6 +138,8 @@ export function Prompt({
   busy,
   targeting,
   setTargeting,
+  naming,
+  setNaming,
 }: {
   view: GameView;
   me: PublicPlayer | null;
@@ -141,6 +147,9 @@ export function Prompt({
   busy: boolean;
   targeting: ActionType | null;
   setTargeting: (a: ActionType | null) => void;
+  /** Rose & Thorn's Denounce: see ActionPicker. */
+  naming?: string | null;
+  setNaming?: (id: string | null) => void;
 }) {
   const phase = view.phase;
   const name = (id?: string | null) => playerName(view, id);
@@ -153,7 +162,9 @@ export function Prompt({
   switch (phase.type) {
     case "action": {
       if (me && view.currentPlayerId === me.id)
-        return <ActionPicker view={view} me={me} send={send} busy={busy} targeting={targeting} setTargeting={setTargeting} />;
+        return (
+          <ActionPicker view={view} me={me} send={send} busy={busy} targeting={targeting} setTargeting={setTargeting} naming={naming} setNaming={setNaming} />
+        );
       return (
         <div key="their-turn" className="prompt prompt-wait">
           <svg viewBox="0 0 24 32" className="hourglass" aria-hidden="true">
@@ -192,17 +203,35 @@ export function Prompt({
         if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
         else if (!you.canChallenge && you.blockOptions.length) stakes = `Only a ${claimNames(you.blockOptions)} can stop it.`;
+        stakes = roseStakes(view, me, act) ?? stakes;
       }
+      // Rose & Thorn's Pilfer claims a character is NOT held.
+      const denied = ACTIONS[act.type].denies;
 
       return (
         <ClaimStage
           role={claim}
+          roleLabel={denied ? `No ${ROLES[denied].name}` : undefined}
           action={act.type}
-          eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim ? "A claim" : "An action"}
-          modifier={targetIsMe ? "is-target" : undefined}
+          eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim || denied ? "A claim" : "An action"}
+          modifier={targetIsMe ? "is-target" : denied ? "is-denial" : undefined}
           actor={who(act.actorId, true)}
-          verb={claim ? (iAmActor ? "claim" : "claims") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
-          rest={actPhrase(act, (id) => who(id))}
+          verb={
+            denied
+              ? iAmActor
+                ? "claim to hold"
+                : "claims to hold"
+              : claim
+                ? iAmActor
+                  ? "claim"
+                  : "claims"
+                : iAmActor
+                  ? "take"
+                  : act.type === "foreignAid"
+                    ? "asks for"
+                    : "plays"
+          }
+          rest={roseActPhrase(act, view, who) ?? actPhrase(act, (id) => who(id))}
         >
           {blockStage && act.targetId && (
             <p className="claim-note">
@@ -294,6 +323,7 @@ export function Prompt({
     }
 
     case "challengeDefense": {
+      if (phase.inverted) return <DenialChallenge view={view} me={me} phase={phase} who={who} />;
       const meDefending = me?.id === phase.defenderId;
       const claimed = claimNames(phase.anyOf ?? [phase.claimedRole]);
       return (
@@ -352,7 +382,8 @@ export function Prompt({
 
     case "exchange":
       if (me?.id === phase.act.actorId && phase.options)
-        return <ExchangePicker options={phase.options} keepCount={phase.keepCount} send={send} busy={busy} />;
+        return <ExchangePicker options={phase.options} keepCount={phase.keepCount} send={send} busy={busy} consult={phase.act.type === "consult"} />;
+      if (phase.act.type === "consult") return <ConsultWait view={view} actorId={phase.act.actorId} />;
       return (
         <div key="exchange-other" className="prompt prompt-wait prompt-exchange-other" style={roleStyle("envoy")}>
           <p className="prompt-eyebrow">Exchange</p>
@@ -368,6 +399,12 @@ export function Prompt({
           </p>
         </div>
       );
+
+    // Rose & Thorn: the Confessor's Question.
+    case "showCard":
+      return <ShowCardPrompt view={view} me={me} phase={phase} who={who} />;
+    case "examine":
+      return <ExaminePrompt view={view} me={me} phase={phase} send={send} busy={busy} />;
 
     case "ended": {
       const isHost = view.youId === view.hostId;

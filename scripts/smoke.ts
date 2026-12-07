@@ -4,11 +4,15 @@
 //
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
+//   npm run smoke -- http://localhost:3111 3 rose-thorn-confessor      (a variant; default base)
 import type { Move } from "../lib/engine";
+import { courtRoles } from "../lib/rules";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
 const bots = Number(process.argv[3] ?? 2);
+const variant = process.argv[4];
+const phasesSeen = new Set<string>();
 
 async function call<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const res = await fetch(base + path, {
@@ -33,7 +37,12 @@ function myMove(v: GameView): Move | null {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
       const action = any(v.you.actions);
       const foes = v.players.filter((p) => p.alive && p.id !== me.id);
-      return { type: "action", action, targetId: any(foes).id };
+      // Rose & Thorn: only the players outside my house (the server lists them).
+      const targets = v.you.targets?.[action] ?? foes.map((p) => p.id);
+      const targetId = targets.length ? any(targets) : any(foes).id;
+      if (action !== "denounce") return { type: "action", action, targetId };
+      const seen = v.you.known?.filter((k) => k.playerId === targetId) ?? [];
+      return { type: "action", action, targetId, role: seen.length ? any(seen).role : any(courtRoles(v)) };
     }
     case "respondAction":
     case "respondBlock": {
@@ -48,17 +57,30 @@ function myMove(v: GameView): Move | null {
       const proof = me.cards.findIndex((c) => !c.revealed && c.role && (ph.anyOf ?? [ph.claimedRole]).includes(c.role));
       return { type: "reveal", cardIndex: proof >= 0 ? proof : firstLive };
     }
-    case "loseInfluence":
-      return ph.playerId === me.id ? { type: "reveal", cardIndex: firstLive } : null;
+    case "loseInfluence": {
+      if (ph.playerId !== me.id) return null;
+      // Denounced and lost the challenge: give up a card other than the named one, if there is one.
+      const named = ph.next.kind === "continueAction" && ph.next.act.type === "denounce" && ph.next.act.targetId === me.id ? ph.next.act.role : null;
+      const other = me.cards.findIndex((c) => !c.revealed && c.role !== named);
+      return { type: "reveal", cardIndex: other >= 0 ? other : firstLive };
+    }
     case "exchange":
       return ph.act.actorId === me.id ? { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) } : null;
+    case "showCard":
+      return ph.act.targetId === me.id ? { type: "show", cardIndex: firstLive } : null;
+    case "examine": {
+      if (ph.act.actorId !== me.id) return null;
+      // Only the Confessor is told what the card is.
+      if (!ph.role) throw new Error("the Confessor was not shown the card");
+      return { type: "examine", swap: Math.random() < 0.5 };
+    }
     default:
       return null;
   }
 }
 
 async function main() {
-  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke" });
+  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke", ...(variant ? { variant } : {}) });
   const act = (move: Move) => call<GameView>(`/api/games/${seat.code}/act`, seat.token, move);
   for (let i = 0; i < bots; i++) await act({ type: "addBot" });
   let v = await act({ type: "start" });
@@ -70,6 +92,8 @@ async function main() {
   while (v.phase.type !== "ended") {
     if (Date.now() > deadline) throw new Error(`timed out in phase ${v.phase.type}`);
     for (const e of v.log) if (e.id > lastLog) (console.log(`  ${e.text}`), (lastLog = e.id));
+    phasesSeen.add(v.phase.type);
+    if (v.phase.type === "examine" && v.phase.act.actorId !== v.youId && v.phase.role) throw new Error("a card the Confessor looked at leaked");
     const move = myMove(v);
     if (move) {
       v = await act(move);
@@ -83,6 +107,7 @@ async function main() {
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
   console.log(`finished: ${winner.name} won after ${moves} moves from the human seat`);
+  if (variant) console.log(`variant ${v.variant}; phases seen: ${[...phasesSeen].join(", ")}`);
 }
 
 main().catch((e) => {

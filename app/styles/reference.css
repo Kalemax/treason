@@ -286,3 +286,31 @@
   font-size: 0.74rem;
   line-height: 1.4;
 }
+
+/* ---------- Rose & Thorn ---------- */
+
+/* Rose & Thorn: the house rule in one line, and the badge/glyph medals of the house actions. */
+.ref-houses-rule {
+  margin: 0 0 0.3rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: rgba(143, 106, 28, 0.14);
+  color: var(--ink);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.ref-houses-rule .house-glyph {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+.ref-medal b.small {
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+}
+
+.ref-medal > .house-glyph {
+  border-radius: 0;
+  box-shadow: none;
+}

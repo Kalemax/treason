@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { Role } from "@/lib/roles";
+import { ConfessorPortrait } from "./Confessor";
 import { CorsairPortrait } from "./Corsair";
 import { EnvoyPortrait } from "./Envoy";
 import { MagnatePortrait } from "./Magnate";
@@ -13,4 +14,5 @@ export const PORTRAITS: Record<Role, ComponentType> = {
   corsair: CorsairPortrait,
   envoy: EnvoyPortrait,
   warden: WardenPortrait,
+  confessor: ConfessorPortrait, // Rose & Thorn only
 };

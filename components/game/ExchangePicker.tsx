@@ -4,8 +4,20 @@ import { PlayingCard } from "@/components/cards";
 import type { Role } from "@/lib/roles";
 import { roleStyle, type Send } from "./shared";
 
-/** Envoy exchange: choose which of the offered cards to keep. */
-export function ExchangePicker({ options, keepCount, send, busy }: { options: Role[]; keepCount: number; send: Send; busy: boolean }) {
+/** Envoy exchange (or Rose & Thorn's Confessor Consult): choose which of the offered cards to keep. */
+export function ExchangePicker({
+  options,
+  keepCount,
+  send,
+  busy,
+  consult = false,
+}: {
+  options: Role[];
+  keepCount: number;
+  send: Send;
+  busy: boolean;
+  consult?: boolean;
+}) {
   const [sel, setSel] = useState<number[]>([]);
   const toggle = (i: number) => setSel((s) => (s.includes(i) ? s.filter((x) => x !== i) : s.length < keepCount ? [...s, i] : s));
   const done = sel.length === keepCount;
@@ -24,8 +36,8 @@ export function ExchangePicker({ options, keepCount, send, busy }: { options: Ro
   const hand = options.slice(0, keepCount);
   const drawn = options.slice(keepCount);
   return (
-    <div key="exchange" className="prompt prompt-exchange" style={roleStyle("envoy")}>
-      <p className="prompt-eyebrow">Exchange</p>
+    <div key="exchange" className="prompt prompt-exchange" style={roleStyle(consult ? "confessor" : "envoy")}>
+      <p className="prompt-eyebrow">{consult ? "Consult" : "Exchange"}</p>
       <h3 className="prompt-title">
         Keep {keepCount} card{keepCount === 1 ? "" : "s"}
       </h3>

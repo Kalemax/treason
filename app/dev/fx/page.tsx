@@ -24,6 +24,15 @@ const SINGLES = [
   "Isolde claims Shade and pays 3 to assassinate Cassius.",
   "Cassius loses influence: Warden is revealed.",
   "Fenwick the Unready pays 7 and launches a Coup against Bram.",
+  // Rose & Thorn
+  "Odette now stands with the Thorn.",
+  "Isolde empties the Alms box (+3).",
+  "Bram looks at Fenwick the Unready's left card.",
+  "Bram makes Fenwick the Unready swap that card with the Court.",
+  "Bram takes 1 coin for the Question (+1).",
+  "Isolde denounces Cassius as a Magnate.",
+  "Cassius is no Magnate. The 5 coins are lost.",
+  "Everyone left stands with the Rose. No house protects anyone now.",
 ];
 
 const BURST = [

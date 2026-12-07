@@ -7,10 +7,17 @@ import {
   MUST_COUP_AT,
   ROLES,
   STARTING_COINS,
+  claimOf,
   type ActionType,
   type Role,
 } from "./roles";
 import {
+  dossierOf,
+  noteCardChanged,
+  noteCleared,
+  noteConversion,
+  noteDenied,
+  noteHolds,
   noteCaught,
   noteChallenge,
   noteDeclinedBlock,
@@ -24,6 +31,26 @@ import {
 } from "./dossier";
 import { isVariantId, type VariantId } from "./variant";
 import { actionsInPlay, blockersOf, costOf, courtRoles } from "./rules";
+import {
+  CONSULT_DRAW,
+  HOUSES,
+  QUESTION_PAY,
+  canTarget,
+  confessorReworked,
+  forget,
+  freeForAll,
+  houseOf,
+  isHostile,
+  legalTargets,
+  otherHouse,
+  remember,
+  rosesAndThorns,
+  type House,
+  type Note,
+} from "./variants/roseThorn";
+
+// Rose & Thorn's house rule and private notes, for the view, the bots and the tests.
+export { canTarget, freeForAll, houseOf, legalTargets, notesOn, type Note } from "./variants/roseThorn";
 
 export interface Card {
   role: Role;
@@ -49,6 +76,8 @@ export interface Player {
   persona?: Persona;
   /** Walked out of a game in progress: exiled, and never waited on again. */
   left?: boolean;
+  /** Rose & Thorn: public allegiance, dealt at the start of each game. */
+  house?: House;
 }
 
 /** A card shown publicly to prove a claim, before it is shuffled back into the Court. */
@@ -56,12 +85,20 @@ export interface Flash {
   id: number;
   playerId: string;
   role: Role;
+  /**
+   * Rose & Thorn: "clean" is a Pilfer challenged and won, so the whole face-down hand (`roles`)
+   * is shown to prove there is no Magnate in it. Missing: one card proving a claim (`role`).
+   */
+  kind?: "proof" | "clean";
+  roles?: Role[];
 }
 
 export interface Act {
   type: ActionType;
   actorId: string;
   targetId?: string;
+  /** Denounce (reworked Confessor): the character named. */
+  role?: Role;
   /** Target already chose "allow" before a challenge interrupted the window. */
   targetDeclinedBlock?: boolean;
 }
@@ -97,9 +134,18 @@ export type Phase =
       claimedRole: Role;
       /** Showing any of these proves the claim (a block claims any of its blockers). */
       anyOf?: Role[];
+      /** Rose & Thorn: the claim was "I hold no claimedRole" (Pilfer): the defender is wrong if they hold one. */
+      inverted?: boolean;
     }
   | { type: "loseInfluence"; playerId: string; reason: string; next: Next }
   | { type: "exchange"; act: Act; options: Role[]; keepCount: number }
+  /** Rose & Thorn: a Question landed, and the target picks which face-down card to show the Confessor. */
+  | { type: "showCard"; act: Act }
+  /**
+   * Rose & Thorn: the Confessor looks at the card (only they see `role`; everyone sees which card
+   * it is) and leaves it or has it swapped. Reworked, the game picks the card at random.
+   */
+  | { type: "examine"; act: Act; cardIndex: number; role: Role }
   | { type: "ended"; winnerId: string };
 
 export interface LogEntry {
@@ -136,6 +182,15 @@ export interface Game {
   dossiers?: Record<string, Dossier>;
   /** Latest announcement for every screen (see Notice). */
   notice?: Notice | null;
+  /** Rose & Thorn: coins in the Alms box, fed by Defect and Sway, emptied by Pilfer. Public. */
+  alms?: number;
+  /**
+   * Rose & Thorn: what each player has privately seen of another's hand: notes[viewer][subject].
+   * Never sent to anyone else (see lib/variants/roseThorn.ts).
+   */
+  notes?: Record<string, Record<string, Note[]>>;
+  /** Rose & Thorn: whether the table was last announced as a free-for-all (everyone living in one house). */
+  freeForAll?: boolean;
 }
 
 export type Move =
@@ -145,12 +200,17 @@ export type Move =
   | { type: "setVariant"; variant: VariantId }
   | { type: "addBot" }
   | { type: "rematch" }
-  | { type: "action"; action: ActionType; targetId?: string }
+  /** `role`: the character named by a Denounce (required for it, ignored otherwise). */
+  | { type: "action"; action: ActionType; targetId?: string; role?: Role }
   | { type: "pass" }
   | { type: "challenge" }
   | { type: "block"; role?: Role }
   | { type: "reveal"; cardIndex: number }
-  | { type: "exchange"; keep: number[] };
+  | { type: "exchange"; keep: number[] }
+  /** Rose & Thorn, questioned: the card you show the Confessor. */
+  | { type: "show"; cardIndex: number }
+  /** Rose & Thorn, questioning: leave the card you saw, or make them swap it with the Court. */
+  | { type: "examine"; swap: boolean };
 
 export class GameError extends Error {}
 
@@ -339,6 +399,7 @@ function startGame(g: Game) {
   if (g.players.length === 2) starter.coins = 1;
   g.phase = { type: "action" };
   log(g, `The game begins. ${starter.name} goes first.`);
+  if (rosesAndThorns(g)) startHouses(g, starter);
 }
 
 // ---------- move dispatch ----------
@@ -389,6 +450,7 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       g.currentPlayerId = null;
       g.flash = null;
       g.notice = null;
+      if (rosesAndThorns(g)) (g.alms = 0), (g.notes = {});
       // Anyone who walked out of the game does not come back for the rematch.
       for (const p of g.players.filter((x) => x.left && !x.isBot)) removeFromLobby(g, p.id, "is gone");
       g.lobbySince = Date.now();
@@ -397,7 +459,7 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       return;
 
     case "action":
-      return declareAction(g, me, move.action, move.targetId);
+      return declareAction(g, me, move.action, move.targetId, move.role);
 
     case "pass":
       return pass(g, me);
@@ -413,6 +475,12 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 
     case "exchange":
       return finishExchange(g, me, move.keep);
+
+    case "show":
+      return showCard(g, me, move.cardIndex);
+
+    case "examine":
+      return examine(g, me, move.swap);
   }
   throw new GameError("Unknown move");
 }
@@ -422,16 +490,17 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 export function availableActions(g: Game, p: Player): ActionType[] {
   if (g.phase.type !== "action" || g.currentPlayerId !== p.id) return [];
   if (p.coins >= MUST_COUP_AT) return ["coup"];
-  return actionsInPlay(g).filter((a) => p.coins >= costOf(g, a, p));
+  return actionsInPlay(g).filter((a) => p.coins >= costOf(g, a, p) && (!rosesAndThorns(g) || houseActionOpen(g, p, a)));
 }
 
-function declareAction(g: Game, me: Player, type: ActionType, targetId?: string): void {
+function declareAction(g: Game, me: Player, type: ActionType, targetId?: string, named?: Role): void {
   if (g.phase.type !== "action") throw new GameError("Not the time to take an action");
   if (g.currentPlayerId !== me.id) throw new GameError("It's not your turn");
   const info = ACTIONS[type];
   if (!info) throw new GameError("Unknown action");
   if (!availableActions(g, me).includes(type)) {
     if (me.coins >= MUST_COUP_AT) throw new GameError(`With ${MUST_COUP_AT}+ coins you must Coup`);
+    if (type === "pilfer" && rosesAndThorns(g) && !g.alms) throw new GameError("The Alms box is empty");
     throw new GameError("You can't afford that");
   }
 
@@ -440,13 +509,20 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
   if (info.needsTarget) {
     target = g.players.find((p) => p.id === targetId);
     if (!target || target.id === me.id || !isAlive(target)) throw new GameError("Choose a valid target");
+    if (isHostile(type) && !canTarget(g, me, target)) throw new GameError("You can't act against your own house");
     act.targetId = target.id;
+  }
+  if (type === "denounce") {
+    if (!named || !courtRoles(g).includes(named)) throw new GameError("Name a character to denounce");
+    act.role = named;
   }
 
   const cost = costOf(g, type, me);
   me.coins -= cost;
+  if (info.toAlms) g.alms = (g.alms ?? 0) + cost;
 
   const t = target?.name;
+  const box = g.alms ?? 0;
   const desc: Record<ActionType, string> = {
     income: `${me.name} takes Income (+1).`,
     foreignAid: `${me.name} attempts Foreign Aid.`,
@@ -455,19 +531,26 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     assassinate: `${me.name} claims Shade and pays 3 to assassinate ${t}.`,
     steal: `${me.name} claims Corsair to steal from ${t}.`,
     exchange: `${me.name} claims Envoy to exchange with the Court.`,
+    defect: `${me.name} pays 1 into the Alms box to defect.`,
+    sway: `${me.name} pays 2 into the Alms box to sway ${t}.`,
+    pilfer: `${me.name} claims to hold no Magnate and reaches for the Alms box (${box} coin${box === 1 ? "" : "s"}).`,
+    consult: `${me.name} claims Confessor to consult the Court.`,
+    question: `${me.name} claims Confessor to question ${t}.`,
+    denounce: `${me.name} claims Confessor and pays ${cost} to denounce ${t} as a ${named ? roleName(named) : ""}.`,
   };
   log(g, desc[type]);
 
-  if (!info.claim && info.blockers === "none") {
-    // Income and Coup cannot be challenged or blocked.
+  const claim = claimOf(type);
+  if (!claim && info.blockers === "none") {
+    // Income and Coup (and Defect and Sway) cannot be challenged or blocked.
     return resolveAction(g, act);
   }
 
   const others = alivePlayers(g)
     .filter((p) => p.id !== me.id)
     .map((p) => p.id);
-  if (info.claim) noteFaced(g, others);
-  g.phase = { type: "respondAction", act, awaiting: others, challengeAllowed: !!info.claim };
+  if (claim) noteFaced(g, others);
+  g.phase = { type: "respondAction", act, awaiting: others, challengeAllowed: !!claim };
 }
 
 /** Called after an action's claim has survived (or skipped) the challenge stage. */
@@ -524,6 +607,13 @@ function resolveAction(g: Game, act: Act): void {
       g.phase = { type: "exchange", act, options: [...hand, ...drawn], keepCount: hand.length };
       return;
     }
+    case "defect":
+    case "sway":
+    case "pilfer":
+    case "consult":
+    case "question":
+    case "denounce":
+      return resolveRoseThorn(g, act, actor, target);
   }
 }
 
@@ -538,7 +628,8 @@ function finishExchange(g: Game, me: Player, keep: number[]): void {
   let k = 0;
   for (const c of me.cards) if (!c.revealed) c.role = kept[k++];
   returnToCourt(g, returned);
-  log(g, `${me.name} exchanges cards with the Court.`);
+  log(g, phase.act.type === "consult" ? `${me.name} consults the Court and returns a card.` : `${me.name} exchanges cards with the Court.`);
+  forget(g, me.id);
   noteHandChanged(g, me.id);
   endTurn(g);
 }
@@ -557,6 +648,8 @@ function pass(g: Game, me: Player): void {
       noteDeclinedBlock(g, me.id, blockersOf(g, phase.act.type), DECLINE_TELL[phase.act.type] ?? 0.6);
     if (phase.awaiting.length === 0) {
       if (phase.challengeAllowed && info.claim) noteStood(g, phase.act.actorId, info.claim);
+      // An inverted claim ("I hold no Magnate") that stood hints they lack it.
+      if (phase.challengeAllowed && info.denies) noteDenied(g, phase.act.actorId, info.denies);
       resolveAction(g, phase.act);
     }
     return;
@@ -589,6 +682,8 @@ export function blockOptions(g: Game, p: Player): Role[] {
   const phase = g.phase;
   if (phase.type !== "respondAction" || !phase.awaiting.includes(p.id)) return [];
   const info = ACTIONS[phase.act.type];
+  // Rose & Thorn: blocking is acting against the actor, so not open against your own house.
+  if (info.blockers === "anyone" && rosesAndThorns(g) && !canTarget(g, p, getPlayer(g, phase.act.actorId))) return [];
   if (info.blockers === "anyone") return blockersOf(g, phase.act.type);
   if (info.blockers === "target" && phase.act.targetId === p.id) return blockersOf(g, phase.act.type);
   return [];
@@ -601,9 +696,14 @@ function challenge(g: Game, me: Player): void {
   if (phase.type === "respondAction") {
     const act = phase.act;
     const actor = getPlayer(g, act.actorId);
-    const claimedRole = ACTIONS[act.type].claim!;
+    const claim = claimOf(act.type)!;
+    const claimedRole = claim.role;
     if (act.targetId && act.targetId !== me.id && !phase.awaiting.includes(act.targetId)) {
       act.targetDeclinedBlock = true;
+    }
+    if (claim.inverted) {
+      log(g, `${me.name} challenges ${actor.name}'s ${ACTIONS[act.type].label}: ${actor.name} must hold no ${roleName(claimedRole)}.`);
+      return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole, inverted: true });
     }
     log(g, `${me.name} challenges ${actor.name}'s ${roleName(claimedRole)}.`);
     return startChallenge(g, { act, challengerId: me.id, defenderId: actor.id, claimedRole });
@@ -653,12 +753,19 @@ function block(g: Game, me: Player, role?: Role): void {
 
 function startChallenge(
   g: Game,
-  c: { act: Act; block?: Block; challengerId: string; defenderId: string; claimedRole: Role; anyOf?: Role[] },
+  c: { act: Act; block?: Block; challengerId: string; defenderId: string; claimedRole: Role; anyOf?: Role[]; inverted?: boolean },
 ) {
   g.phase = { type: "challengeDefense", ...c };
   const defender = getPlayer(g, c.defenderId);
   // With a single card that can't prove the claim there's no decision to make.
   const live = defender.cards.map((card, i) => ({ card, i })).filter((x) => !x.card.revealed);
+  if (c.inverted) {
+    // "I hold no Magnate": nothing to choose when it is true, and nothing but a card to lose
+    // when it is false. Only a liar with two cards has a decision (which one to give up).
+    if (!live.some((x) => x.card.role === c.claimedRole)) return clearDenial(g, defender);
+    if (live.length === 1) reveal(g, defender, live[0].i);
+    return;
+  }
   if (live.length === 1 && !provenBy(c).includes(live[0].card.role)) {
     reveal(g, defender, live[0].i);
   }
@@ -671,6 +778,9 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
 
   if (phase.type === "loseInfluence") {
     if (phase.playerId !== me.id) throw new GameError("It's not you who loses influence");
+    const kept = spared(me, phase.next);
+    if (kept && card.role === kept && me.cards.some((c) => !c.revealed && c.role !== kept))
+      throw new GameError(`Give up a card other than your ${roleName(kept)}: the Denounce still goes ahead`);
     revealCard(g, me, cardIndex);
     if (checkGameOver(g)) return;
     return runNext(g, phase.next);
@@ -680,6 +790,8 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
     if (phase.defenderId !== me.id) throw new GameError("You aren't being challenged");
     const challenger = getPlayer(g, phase.challengerId);
 
+    if (phase.inverted) return loseDenial(g, me, cardIndex);
+
     if (provenBy(phase).includes(card.role)) {
       // Proven: shuffle the card back into the Court and draw a replacement.
       log(g, `${me.name} reveals ${roleName(card.role)} and wins the challenge.`);
@@ -687,6 +799,7 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
       g.flash = { id: g.logSeq, playerId: me.id, role: card.role };
       returnToCourt(g, [card.role]);
       card.role = drawFromCourt(g, 1)[0];
+      forget(g, me.id, cardIndex);
       let next: Next;
       if (phase.block) {
         log(g, `${me.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
@@ -694,7 +807,9 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
       } else {
         next = { kind: "continueAction", act: phase.act };
       }
-      return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.`, next);
+      // A Denounce whose target called it wrongly still goes ahead (see spared()).
+      const goesAhead = !phase.block && phase.act.type === "denounce" && phase.act.targetId === challenger.id;
+      return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.${goesAhead ? " The Denounce still goes ahead." : ""}`, next);
     }
 
     // Failed (or declined) to prove: the revealed card is the lost influence.
@@ -719,7 +834,10 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
 
 function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {
   if (!isAlive(p)) return runNext(g, next);
-  const live = p.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+  let live = p.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+  // Losing a challenge against a Denounce: the card it names is not yours to give up.
+  const kept = spared(p, next);
+  if (kept && live.some((x) => x.c.role !== kept)) live = live.filter((x) => x.c.role !== kept);
   if (live.length === 1) {
     revealCard(g, p, live[0].i);
     if (checkGameOver(g)) return;
@@ -731,10 +849,12 @@ function loseInfluence(g: Game, p: Player, reason: string, next: Next): void {
 function revealCard(g: Game, p: Player, i: number) {
   p.cards[i].revealed = true;
   noteLost(g, p.id, p.cards[i].role);
+  forget(g, p.id, i);
   log(g, `${p.name} loses influence: ${roleName(p.cards[i].role)} is revealed.`);
   if (!isAlive(p)) {
     p.coins = 0; // coins return to the Treasury
     log(g, `${p.name} has been exiled.`);
+    announceHouses(g);
   }
 }
 
@@ -772,6 +892,214 @@ function endTurn(g: Game): void {
     }
   }
   g.phase = { type: "action" };
+}
+
+// ---------- Rose & Thorn (see lib/variants/roseThorn.ts) ----------
+
+/** Deals the houses, alternating around the table from whoever goes first, and opens the Alms box. */
+function startHouses(g: Game, starter: Player): void {
+  g.alms = 0;
+  g.notes = {};
+  const s = g.players.indexOf(starter);
+  g.players.forEach((_, i) => {
+    g.players[(s + i) % g.players.length].house = i % 2 === 0 ? "rose" : "thorn";
+  });
+  g.freeForAll = freeForAll(g);
+  const sworn = (h: House) =>
+    g.players
+      .filter((p) => p.house === h)
+      .map((p) => p.name)
+      .join(", ");
+  log(g, `With the Rose: ${sworn("rose")}. With the Thorn: ${sworn("thorn")}.`);
+}
+
+/** Pilfer needs coins in the box; a targeted action needs someone the house rule lets you aim at. */
+function houseActionOpen(g: Game, p: Player, a: ActionType): boolean {
+  if (a === "pilfer" && !g.alms) return false;
+  return !ACTIONS[a].needsTarget || legalTargets(g, p, a).length > 0;
+}
+
+/** Logs when the table becomes, or stops being, a free-for-all. */
+function announceHouses(g: Game): void {
+  if (!rosesAndThorns(g)) return;
+  const ffa = freeForAll(g);
+  if (g.freeForAll === ffa) return;
+  g.freeForAll = ffa;
+  const alive = alivePlayers(g);
+  if (alive.length < 2) return;
+  if (ffa) log(g, `Everyone left stands with the ${HOUSES[houseOf(alive[0])].name}. No house protects anyone now.`);
+  else log(g, `The houses are divided again. No one may act against their own house.`);
+}
+
+function flipHouse(p: Player): void {
+  p.house = otherHouse(houseOf(p));
+}
+
+function resolveRoseThorn(g: Game, act: Act, actor: Player, target?: Player): void {
+  switch (act.type) {
+    case "defect":
+      flipHouse(actor);
+      noteConversion(g, actor.id);
+      log(g, `${actor.name} now stands with the ${HOUSES[houseOf(actor)].name}.`);
+      announceHouses(g);
+      return endTurn(g);
+    case "sway":
+      if (target && isAlive(target)) {
+        flipHouse(target);
+        log(g, `${target.name} now stands with the ${HOUSES[houseOf(target)].name}.`);
+      }
+      noteConversion(g, actor.id);
+      announceHouses(g);
+      return endTurn(g);
+    case "pilfer": {
+      const amount = g.alms ?? 0;
+      actor.coins += amount;
+      g.alms = 0;
+      log(g, `${actor.name} empties the Alms box (+${amount}).`);
+      return endTurn(g);
+    }
+    case "consult": {
+      const drawn = drawFromCourt(g, CONSULT_DRAW);
+      const hand = actor.cards.filter((c) => !c.revealed).map((c) => c.role);
+      g.phase = { type: "exchange", act, options: [...hand, ...drawn], keepCount: hand.length };
+      return;
+    }
+    case "question":
+      return startQuestion(g, act, actor, target);
+    case "denounce": {
+      // The target lost their last card challenging: the coins are spent all the same.
+      if (!target || !isAlive(target) || !act.role) return endTurn(g);
+      const named = roleName(act.role);
+      log(g, `${actor.name} denounces ${target.name} as a ${named}.`);
+      const hit = target.cards.findIndex((c) => !c.revealed && c.role === act.role);
+      if (hit < 0) {
+        log(g, `${target.name} is no ${named}. The ${costOf(g, "denounce", actor)} coins are lost.`);
+        noteCleared(g, target.id, act.role);
+        return endTurn(g);
+      }
+      revealCard(g, target, hit);
+      return endTurn(g);
+    }
+  }
+  endTurn(g);
+}
+
+/**
+ * A Question went through. The Confessor of "rose-thorn" sees the card the target chooses to show
+ * (with one card there is no choice); the reworked one sees a card the game draws at random.
+ */
+function startQuestion(g: Game, act: Act, actor: Player, target?: Player): void {
+  const reworked = confessorReworked(g);
+  // Nothing left to look at (the target lost their last card challenging). Reworked, the coin is still paid.
+  if (!target || !isAlive(target)) return reworked ? payQuestion(g, actor) : endTurn(g);
+  const live = target.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+  if (reworked) {
+    const cardIndex = live[randomInt(live.length)].i;
+    const role = target.cards[cardIndex].role;
+    remember(g, actor.id, target.id, { cardIndex, role });
+    log(g, `${actor.name} looks at ${target.name}'s ${cardPlace(target, cardIndex)}.`);
+    g.phase = { type: "examine", act, cardIndex, role };
+    return;
+  }
+  if (live.length === 1) return startExamine(g, act, target, live[0].i);
+  g.phase = { type: "showCard", act };
+}
+
+function showCard(g: Game, me: Player, cardIndex: number): void {
+  const phase = g.phase;
+  if (phase.type !== "showCard" || phase.act.targetId !== me.id) throw new GameError("No one is questioning you");
+  const card = me.cards[cardIndex];
+  if (!card || card.revealed) throw new GameError("Choose one of your face-down cards");
+  startExamine(g, phase.act, me, cardIndex);
+}
+
+function startExamine(g: Game, act: Act, target: Player, cardIndex: number): void {
+  const actor = getPlayer(g, act.actorId);
+  const role = target.cards[cardIndex].role;
+  remember(g, actor.id, target.id, { cardIndex, role });
+  log(g, `${target.name} shows a card to ${actor.name}.`);
+  g.phase = { type: "examine", act, cardIndex, role };
+}
+
+function examine(g: Game, me: Player, swap: boolean): void {
+  const phase = g.phase;
+  if (phase.type !== "examine" || phase.act.actorId !== me.id) throw new GameError("You aren't questioning anyone");
+  const target = getPlayer(g, phase.act.targetId);
+  const card = target.cards[phase.cardIndex];
+  if (swap && card && !card.revealed) {
+    returnToCourt(g, [card.role]);
+    card.role = drawFromCourt(g, 1)[0];
+    forget(g, target.id, phase.cardIndex);
+    noteCardChanged(g, target.id, influence(target));
+    log(g, `${me.name} makes ${target.name} swap that card with the Court.`);
+  } else {
+    log(g, `${me.name} hands the card back to ${target.name}.`);
+  }
+  return finishQuestion(g, me);
+}
+
+/** The Question is done: reworked, the Confessor takes its coin; then the turn passes. */
+function finishQuestion(g: Game, actor: Player): void {
+  if (confessorReworked(g)) return payQuestion(g, actor);
+  endTurn(g);
+}
+
+function payQuestion(g: Game, actor: Player): void {
+  actor.coins += QUESTION_PAY;
+  log(g, `${actor.name} takes ${QUESTION_PAY} coin for the Question (+${QUESTION_PAY}).`);
+  endTurn(g);
+}
+
+/** Which card, as the table sees the hand: "left card", "right card", or "last card". */
+function cardPlace(p: Player, cardIndex: number): string {
+  if (influence(p) === 1) return "last card";
+  return cardIndex === 0 ? "left card" : "right card";
+}
+
+/**
+ * A challenged Pilfer that was honest: the whole face-down hand is shown to the table, shuffled
+ * into the Court and replaced; the challenger loses a card; then the Pilfer goes ahead.
+ */
+function clearDenial(g: Game, me: Player): void {
+  const phase = g.phase;
+  if (phase.type !== "challengeDefense") return;
+  const live = me.cards.filter((c) => !c.revealed);
+  const roles = live.map((c) => c.role);
+  log(g, `${me.name} shows ${roles.map(roleName).join(" and ")}: no ${roleName(phase.claimedRole)}. ${me.name} wins the challenge.`);
+  g.flash = { id: g.logSeq, playerId: me.id, role: roles[0], roles, kind: "clean" };
+  returnToCourt(g, roles);
+  const fresh = drawFromCourt(g, live.length);
+  live.forEach((c, i) => (c.role = fresh[i]));
+  forget(g, me.id);
+  noteProven(g, me.id, phase.claimedRole);
+  noteHandChanged(g, me.id);
+  const challenger = getPlayer(g, phase.challengerId);
+  return loseInfluence(g, challenger, `You lost a challenge against ${me.name}.`, { kind: "continueAction", act: phase.act });
+}
+
+/** A challenged Pilfer by someone who does hold the Magnate they denied: the card they give up is lost. */
+function loseDenial(g: Game, me: Player, cardIndex: number): void {
+  const phase = g.phase;
+  if (phase.type !== "challengeDefense") return;
+  log(g, `${me.name} holds a ${roleName(phase.claimedRole)} and loses the challenge.`);
+  dossierOf(g, me.id).caught += 1;
+  const shown = me.cards[cardIndex].role;
+  revealCard(g, me, cardIndex);
+  // Gave up the other card: the table now knows what the last one is.
+  if (shown !== phase.claimedRole && isAlive(me)) noteHolds(g, me.id, phase.claimedRole);
+  if (checkGameOver(g)) return;
+  log(g, `${ACTIONS[phase.act.type].label} fails. The coins stay in the Alms box.`);
+  return endTurn(g);
+}
+
+/**
+ * The character a player may not give up right now: the one a pending Denounce of them names,
+ * while they lose a card for challenging it and wrongly. The challenge costs a card of its own,
+ * and the Denounce still goes ahead after it (otherwise calling it would cost the target nothing).
+ */
+export function spared(p: Player, next: Next): Role | null {
+  if (next.kind === "endTurn" || next.act.type !== "denounce" || next.act.targetId !== p.id) return null;
+  return next.act.role ?? null;
 }
 
 // ---------- walking out ----------
@@ -816,6 +1144,7 @@ function leaveGame(g: Game, me: Player): void {
     }
     me.coins = 0;
     log(g, `${me.name} has been exiled.`);
+    announceHouses(g);
   }
   if (checkGameOver(g)) return;
 
@@ -872,6 +1201,17 @@ function leaveGame(g: Game, me: Player): void {
         returnToCourt(g, phase.options.slice(phase.keepCount));
         return endTurn(g);
       }
+      return;
+
+    case "showCard":
+      // Rose & Thorn: the Confessor, or the player who was to show a card, walked out.
+      if (gone(phase.act.actorId) || gone(phase.act.targetId)) return endTurn(g);
+      return;
+
+    case "examine":
+      if (gone(phase.act.actorId)) return endTurn(g);
+      // The card went face up with the rest of their hand: nothing left to leave or swap.
+      if (gone(phase.act.targetId)) return finishQuestion(g, getPlayer(g, phase.act.actorId));
       return;
   }
 }

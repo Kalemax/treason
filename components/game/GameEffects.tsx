@@ -30,6 +30,11 @@ function decisionKey(v: GameView): string | null {
       return ph.playerId === me ? `lose|${ph.reason}` : null;
     case "exchange":
       return ph.act.actorId === me ? "exchange" : null;
+    // Rose & Thorn: Questioned (show a card), or the Questioner deciding.
+    case "showCard":
+      return ph.act.targetId === me ? `show|${ph.act.actorId}` : null;
+    case "examine":
+      return ph.act.actorId === me ? `examine|${ph.act.targetId}` : null;
     default:
       return null;
   }

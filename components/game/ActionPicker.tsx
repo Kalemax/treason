@@ -3,7 +3,9 @@ import { RoleAvatar } from "@/components/cards";
 import { Coin } from "@/components/Coins";
 import { ACTIONS, MUST_COUP_AT, ROLES, type ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { HOUSE_ACTIONS, characterActionsOf, rosesAndThorns } from "@/lib/variants/roseThorn";
 import { roleStyle, type Send } from "./shared";
+import { HouseActionIcon, HouseActionTiles, NamePicker, ProtectedHint, roseActionEffect } from "./variants/RoseThorn";
 
 const GENERAL_ACTIONS: ActionType[] = ["income", "foreignAid", "coup"];
 const CHARACTER_ACTIONS: ActionType[] = ["tax", "assassinate", "steal", "exchange"];
@@ -25,6 +27,8 @@ function actionEffect(a: ActionType): string {
       return "Take 2 from a player";
     case "exchange":
       return "Swap with the Court";
+    default:
+      return ""; // Rose & Thorn's actions: see roseActionEffect()
   }
 }
 
@@ -60,7 +64,7 @@ export function GeneralIcon({ action }: { action: ActionType }) {
         </svg>
       );
     default:
-      return null;
+      return <HouseActionIcon action={action} />;
   }
 }
 
@@ -72,6 +76,8 @@ export function ActionPicker({
   busy,
   targeting,
   setTargeting,
+  naming = null,
+  setNaming = () => {},
 }: {
   view: GameView;
   me: PublicPlayer;
@@ -80,15 +86,36 @@ export function ActionPicker({
   /** The targeted action awaiting a target click on a seat, if any. Owned by Table. */
   targeting: ActionType | null;
   setTargeting: (a: ActionType | null) => void;
+  /** Rose & Thorn's Denounce: the target chosen, waiting for a character to be named. Owned by Table. */
+  naming?: string | null;
+  setNaming?: (id: string | null) => void;
 }) {
   const allowed = view.you?.actions ?? [];
   const mustCoup = me.coins >= MUST_COUP_AT;
   const held = new Set(me.cards.filter((c) => !c.revealed && c.role).map((c) => c.role));
 
+  const rt = rosesAndThorns(view);
+  const characters = rt ? characterActionsOf(view) : CHARACTER_ACTIONS;
+
   const choose = (a: ActionType) => {
     if (ACTIONS[a].needsTarget) setTargeting(a);
     else send({ type: "action", action: a });
   };
+
+  if (targeting === "denounce" && naming)
+    return (
+      <NamePicker
+        view={view}
+        targetId={naming}
+        send={send}
+        busy={busy}
+        back={() => setNaming(null)}
+        cancel={() => {
+          setNaming(null);
+          setTargeting(null);
+        }}
+      />
+    );
 
   if (targeting) {
     const info = ACTIONS[targeting];
@@ -101,12 +128,14 @@ export function ActionPicker({
             <h3 className="prompt-title">
               {info.label}: choose a target
             </h3>
+            {targeting === "denounce" && <p className="target-next">Then name the character they hold.</p>}
             <p className="target-hint">
               <svg viewBox="0 0 16 16" className="nudge-up" aria-hidden="true">
                 <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Tap a highlighted player above
             </p>
+            <ProtectedHint view={view} me={me} targeting={targeting} />
           </div>
         </div>
         <button className="btn ghost prompt-cancel" onClick={() => setTargeting(null)}>
@@ -119,17 +148,20 @@ export function ActionPicker({
   const tile = (a: ActionType) => {
     const info = ACTIONS[a];
     const ok = allowed.includes(a);
-    const reason = !ok ? (mustCoup ? `You must Coup` : `Need ${info.cost} coins`) : null;
+    const reason = !ok ? (mustCoup ? `You must Coup` : a === "pilfer" && !view.alms ? "Box is empty" : `Need ${info.cost} coins`) : null;
     const holds = info.claim ? held.has(info.claim) : false;
+    // Rose & Thorn: the Pilfer claims you hold no Magnate.
+    const denies = info.denies;
+    const house = HOUSE_ACTIONS.includes(a);
     return (
       <button
         key={a}
-        className={`btn action${info.claim ? " role" : " general"}${a === "coup" ? " coup" : ""}${ok ? "" : " unavailable"}${holds ? " held" : ""}`}
+        className={`btn action${info.claim ? " role" : " general"}${house ? " house" : ""}${a === "coup" ? " coup" : ""}${ok ? "" : " unavailable"}${holds ? " held" : ""}`}
         style={info.claim ? roleStyle(info.claim) : undefined}
         disabled={busy || !ok}
         onClick={() => choose(a)}
-        title={holds ? `You hold ${ROLES[info.claim!].name}` : undefined}
-        aria-label={`${info.label}${info.claim ? ` (claim ${ROLES[info.claim].name}${holds ? ", in your hand" : ""})` : ""}${reason ? `: ${reason}` : ""}`}
+        title={holds ? `You hold ${ROLES[info.claim!].name}` : denies ? `Claims you hold no ${ROLES[denies].name}` : undefined}
+        aria-label={`${info.label}${info.claim ? ` (claim ${ROLES[info.claim].name}${holds ? ", in your hand" : ""})` : ""}${denies ? ` (claim no ${ROLES[denies].name})` : ""}${reason ? `: ${reason}` : ""}`}
       >
         <span className="action-mark">
           {info.claim ? <RoleAvatar role={info.claim} size={32} /> : <GeneralIcon action={a} />}
@@ -138,10 +170,11 @@ export function ActionPicker({
         <span className="action-text">
           <span className="action-label">{info.label}</span>
           {info.claim && <span className="action-claim">{ROLES[info.claim].name}</span>}
-          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? actionEffect(a)}</span>
+          {denies && <span className="action-claim denies">No {ROLES[denies].name}</span>}
+          <span className={`action-sub${reason ? " reason" : ""}`}>{reason ?? roseActionEffect(a, view, me) ?? actionEffect(a)}</span>
         </span>
         {info.cost > 0 && (
-          <span className="action-cost" title={`Costs ${info.cost} coins`}>
+          <span className="action-cost" title={info.toAlms ? `Costs ${info.cost} coin${info.cost === 1 ? "" : "s"}, paid into the Alms box` : `Costs ${info.cost} coins`}>
             <Coin size={11} />
             {info.cost}
           </span>
@@ -162,10 +195,11 @@ export function ActionPicker({
       )}
       <div className="action-section">
         <div className="action-grid general-grid">{GENERAL_ACTIONS.map(tile)}</div>
+        {rt && <HouseActionTiles tiles={HOUSE_ACTIONS.map(tile)} />}
         <div className="action-divider" aria-hidden="true">
           <span>claim a character</span>
         </div>
-        <div className="action-grid character-grid">{CHARACTER_ACTIONS.map(tile)}</div>
+        <div className={`action-grid character-grid${rt ? ` rt-grid rt-grid-${characters.length}` : ""}`}>{characters.map(tile)}</div>
       </div>
     </div>
   );

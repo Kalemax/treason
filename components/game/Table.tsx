@@ -4,10 +4,13 @@ import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
 import type { ActionType } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { HOUSES, isHostile, rosesAndThorns } from "@/lib/variants/roseThorn";
 import { PlayerSeat, SEAT_ROLE_LABEL, SeatAvatar, seatRoles } from "./PlayerSeat";
 import { Prompt } from "./Prompt";
 import { ReferencePanel } from "./ReferenceChart";
 import type { Send } from "./shared";
+import { AlmsBox, HouseChip } from "./variants/Houses";
+import { FreeForAllNote, knownByPlayer } from "./variants/RoseThorn";
 
 /** The Court deck: a face-down stack whose visible thickness follows the number of cards. */
 function CourtDeck({ count }: { count: number }) {
@@ -35,23 +38,53 @@ function CourtDeck({ count }: { count: number }) {
 }
 
 /** The game in progress: opponents, the centre of the table, your hand, and the reference chart. */
-export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlayer | null; send: Send; busy: boolean }) {
-  const [targeting, setTargeting] = useState<ActionType | null>(null);
+export function Table({
+  view,
+  me,
+  send,
+  busy,
+  initial,
+}: {
+  view: GameView;
+  me: PublicPlayer | null;
+  send: Send;
+  busy: boolean;
+  /** Start part-way through choosing a move (dev previews only). */
+  initial?: { targeting?: ActionType; naming?: string };
+}) {
+  const [targeting, setTargeting] = useState<ActionType | null>(initial?.targeting ?? null);
+  // Rose & Thorn's Denounce: the chosen target, while the character to name is picked.
+  const [naming, setNaming] = useState<string | null>(initial?.naming ?? null);
   const others = view.players.filter((p) => p.id !== view.youId);
   const phase = view.phase;
   const awaiting = "awaiting" in phase ? phase.awaiting : [];
+  // Rose & Thorn: Questioned, I pick the card to show.
+  const showing = phase.type === "showCard" && phase.act.targetId === view.youId;
   const pickingCard =
     (phase.type === "loseInfluence" && phase.playerId === view.youId) ||
-    (phase.type === "challengeDefense" && phase.defenderId === view.youId);
+    (phase.type === "challengeDefense" && phase.defenderId === view.youId) ||
+    showing;
+  // Rose & Thorn: the house rule (the server lists legal targets), and what I have seen of others' hands.
+  const rt = rosesAndThorns(view);
+  const picking = !!targeting && !naming;
+  const legal = (p: PublicPlayer) => (rt && targeting ? (view.you?.targets?.[targeting] ?? []).includes(p.id) : p.alive);
+  const known = knownByPlayer(view);
+  // The card of mine a Confessor is looking at right now, if any.
+  const examinedIndex = phase.type === "examine" && phase.act.targetId === view.youId ? phase.cardIndex : -1;
 
   // Drop a half-chosen target if the game moves on.
   const myTurnToAct = phase.type === "action" && view.currentPlayerId === view.youId;
   useEffect(() => {
-    if (!myTurnToAct) setTargeting(null);
+    if (!myTurnToAct) {
+      setTargeting(null);
+      setNaming(null);
+    }
   }, [myTurnToAct]);
 
   const chooseTarget = (id: string) => {
     if (!targeting) return;
+    // A Denounce still needs a character named (see ActionPicker).
+    if (targeting === "denounce") return setNaming(id);
     const action = targeting;
     setTargeting(null);
     send({ type: "action", action, targetId: id });
@@ -78,18 +111,20 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
   let myBanner: string | null = null;
   if (me) {
     if (!me.alive) myBanner = ended ? "Exiled" : "Exiled · you are watching";
-    else if (pickingCard) myBanner = phase.type === "challengeDefense" ? "Reveal a card" : "Choose a card to lose";
-    else if (myTurn) myBanner = targeting ? "Choose a target" : "Your turn";
+    else if (showing) myBanner = "Show a card";
+    else if (pickingCard) myBanner = phase.type === "challengeDefense" && !phase.inverted ? "Reveal a card" : "Choose a card to lose";
+    else if (myTurn) myBanner = naming ? "Name a character" : targeting ? "Choose a target" : "Your turn";
     else if (myWaiting) myBanner = myRole === "targeted" ? "Targeted · your move" : "Your move";
     else if (myRole) myBanner = SEAT_ROLE_LABEL[myRole];
   }
 
   return (
-    <div className={`table-layout${targeting ? " is-targeting" : ""}`}>
+    <div className={`table-layout${picking ? " is-targeting" : ""}`}>
       <div className="table-rail">
-        <div className="felt">
+        <div className={`felt${view.freeForAll && !ended ? " free-for-all" : ""}`}>
+          {view.freeForAll && !ended && <FreeForAllNote view={view} />}
           <section
-            className={`opponents${targeting ? " targeting" : ""}`}
+            className={`opponents${picking ? " targeting" : ""}`}
             data-count={others.length}
             style={{ "--n": others.length } as CSSProperties}
           >
@@ -100,21 +135,43 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                 isTurn={p.id === turnId}
                 waiting={awaiting.includes(p.id)}
                 isHost={p.id === view.hostId}
-                targetable={!!targeting && p.alive && !busy}
+                targetable={picking && legal(p) && !busy}
                 onPick={() => chooseTarget(p.id)}
                 index={i}
-                role={roles[p.id]}
-                dimmed={!!targeting && !p.alive}
+                role={roles[p.id] ?? (naming === p.id ? "targeted" : undefined)}
+                dimmed={picking && !p.alive}
+                shielded={picking && rt && p.alive && !legal(p) && isHostile(targeting!)}
+                known={known[p.id]}
+                examined={phase.type === "examine" && phase.act.targetId === p.id ? phase.cardIndex : undefined}
               />
             ))}
           </section>
 
           <section className="center">
-            <CourtDeck count={view.deckCount} />
+            {rt ? (
+              <div className="center-piles">
+                <CourtDeck count={view.deckCount} />
+                <AlmsBox count={view.alms ?? 0} />
+              </div>
+            ) : (
+              <CourtDeck count={view.deckCount} />
+            )}
             <div className="center-stack">
               {/* GameEffects portals "what just happened" announcements into this slot. Keep the id. */}
               <div id="table-herald" className="table-herald" />
-              <Prompt view={view} me={me} send={send} busy={busy} targeting={targeting} setTargeting={setTargeting} />
+              <Prompt
+                view={view}
+                me={me}
+                send={send}
+                busy={busy}
+                targeting={targeting}
+                setTargeting={(a) => {
+                  setNaming(null);
+                  setTargeting(a);
+                }}
+                naming={naming}
+                setNaming={setNaming}
+              />
             </div>
           </section>
 
@@ -129,6 +186,11 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                   </h3>
                   <div className="my-sub">
                     <span className="my-you">You</span>
+                    {me.house && (
+                      <span className="my-house" style={{ color: HOUSES[me.house].color }}>
+                        <HouseChip house={me.house} />
+                      </span>
+                    )}
                     {me.id === view.hostId && <span className="badge">host</span>}
                   </div>
                 </div>
@@ -138,14 +200,23 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
               </div>
               <div className="my-cards">
                 {me.cards.map((c, i) => (
-                  <div key={i} className={`hand-slot${c.revealed ? " is-lost" : ""}`} style={{ "--slot": i - (me.cards.length - 1) / 2 } as CSSProperties}>
+                  <div
+                    key={i}
+                    className={`hand-slot${c.revealed ? " is-lost" : ""}${i === examinedIndex ? " is-examined" : ""}`}
+                    style={{ "--slot": i - (me.cards.length - 1) / 2 } as CSSProperties}
+                  >
                     <PlayingCard
                       role={c.role}
                       size="lg"
                       lost={c.revealed}
-                      onPick={pickingCard && !c.revealed ? () => send({ type: "reveal", cardIndex: i }) : undefined}
+                      onPick={
+                        pickingCard && !c.revealed
+                          ? () => send(showing ? { type: "show", cardIndex: i } : { type: "reveal", cardIndex: i })
+                          : undefined
+                      }
                       disabled={busy}
                     />
+                    {i === examinedIndex && <span className="examined-tag">Being examined</span>}
                   </div>
                 ))}
               </div>

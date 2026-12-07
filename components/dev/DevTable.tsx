@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { CardVariant } from "@/components/cards/CardVariant";
 import { FlashReveal } from "@/components/game/FlashReveal";
 import { GameEffects } from "@/components/game/GameEffects";
 import { JoinHere, Lobby } from "@/components/game/Lobby";
@@ -36,8 +37,10 @@ export function DevTable({ state, flash, bare }: { state: string; flash: boolean
     <main className="game">
       <TopBar view={view} inGame />
       <GameEffects view={view} />
-      {showFlash && <FlashReveal flash={DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
-      <Table view={view} me={me} send={send} busy={false} />
+      <CardVariant variant={view.variant}>
+        {showFlash && <FlashReveal flash={view.flash ?? DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
+        <Table view={view} me={me} send={send} busy={false} initial={fixture.ui} />
+      </CardVariant>
       {!bare && <DevNav base="/dev/table" keys={TABLE_FIXTURES} current={state} last={last} />}
     </main>
   );

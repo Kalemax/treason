@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { clearSeat, fetchView, loadSeat, saveSeat, sendMove, type Seat } from "@/lib/client";
 import type { Flash, Move, Notice } from "@/lib/engine";
 import type { GameView } from "@/lib/view";
+import { CardVariant } from "./cards/CardVariant";
 import { FlashReveal } from "./game/FlashReveal";
 import { GameEffects } from "./game/GameEffects";
 import { JoinHere, Lobby } from "./game/Lobby";
@@ -183,7 +184,11 @@ export function GameClient({ code }: { code: string }) {
         </div>
       )}
       <GameEffects view={view} />
-      {flash && <FlashReveal flash={flash} view={view} onClose={() => setFlash(null)} />}
+      {flash && (
+        <CardVariant variant={view.variant}>
+          <FlashReveal flash={flash} view={view} onClose={() => setFlash(null)} />
+        </CardVariant>
+      )}
       {inLobby && !me && !seat ? (
         <JoinHere
           code={code}
@@ -196,7 +201,9 @@ export function GameClient({ code }: { code: string }) {
       ) : inLobby ? (
         me && <Lobby view={view} send={send} leave={leave} busy={busy} />
       ) : (
-        <Table view={view} me={me} send={send} busy={busy} />
+        <CardVariant variant={view.variant}>
+          <Table view={view} me={me} send={send} busy={busy} />
+        </CardVariant>
       )}
     </main>
   );

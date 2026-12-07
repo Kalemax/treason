@@ -1,4 +1,5 @@
 import { CardBack, CardFace, PlayingCard, RoleAvatar, RoleIcon } from "@/components/cards";
+import { CardVariant } from "@/components/cards/CardVariant";
 import { PORTRAITS } from "@/components/cards/portraits";
 import { Coin, Coins } from "@/components/Coins";
 import { ALL_ROLES, ROLES } from "@/lib/roles";
@@ -47,6 +48,19 @@ export function CardGallery() {
             <PlayingCard key={r} role={r} size="md" />
           ))}
           <PlayingCard role={null} size="md" />
+        </div>
+      </section>
+
+      <section id="rose-thorn">
+        <h2>Rose &amp; Thorn: the Confessor (rose-thorn, then reworked), lg / md / sm</h2>
+        <div className="g-row g-felt">
+          <PlayingCard role="confessor" size="lg" />
+          <CardVariant variant="rose-thorn-confessor">
+            <PlayingCard role="confessor" size="lg" />
+            <PlayingCard role="confessor" size="md" />
+          </CardVariant>
+          <PlayingCard role="confessor" size="sm" />
+          <PlayingCard role="confessor" size="sm" lost />
         </div>
       </section>
 
