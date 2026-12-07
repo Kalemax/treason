@@ -9,6 +9,7 @@ import { ClaimedRow } from "./variants/Bounty";
 import { ReferencePanel } from "./ReferenceChart";
 import { SealedPurse } from "./variants/SealMark";
 import type { Send } from "./shared";
+import { knownCards, PoisonBadge, SwapNote } from "./variants/RivalCourt";
 
 /** The Court deck: a face-down stack whose visible thickness follows the number of cards. */
 function CourtDeck({ count }: { count: number }) {
@@ -41,9 +42,13 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
   const others = view.players.filter((p) => p.id !== view.youId);
   const phase = view.phase;
   const awaiting = "awaiting" in phase ? phase.awaiting : [];
+  // The Rival Court: choosing the card to give in your Masquerade.
+  const giving = phase.type === "masquerade" && phase.act.actorId === view.youId;
   const pickingCard =
     (phase.type === "loseInfluence" && phase.playerId === view.youId) ||
-    (phase.type === "challengeDefense" && phase.defenderId === view.youId);
+    (phase.type === "challengeDefense" && phase.defenderId === view.youId) ||
+    giving;
+  const known = knownCards(view);
 
   // Drop a half-chosen target if the game moves on.
   const myTurnToAct = phase.type === "action" && view.currentPlayerId === view.youId;
@@ -57,6 +62,9 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
     setTargeting(null);
     send({ type: "action", action, targetId: id });
   };
+
+  /** Who the action being aimed may target: anyone still in, but nobody already poisoned. */
+  const canTarget = (p: PublicPlayer) => p.alive && !(targeting === "poison" && p.poisoned);
 
   const ended = phase.type === "ended";
   const turnId = ended ? null : view.currentPlayerId;
@@ -79,7 +87,8 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
   let myBanner: string | null = null;
   if (me) {
     if (!me.alive) myBanner = ended ? "Exiled" : "Exiled · you are watching";
-    else if (pickingCard) myBanner = phase.type === "challengeDefense" ? "Reveal a card" : "Choose a card to lose";
+    else if (pickingCard)
+      myBanner = giving ? "Choose a card to give" : phase.type === "challengeDefense" ? "Reveal a card" : "Choose a card to lose";
     else if (myTurn) myBanner = targeting ? "Choose a target" : "Your turn";
     else if (myWaiting) myBanner = myRole === "targeted" ? "Targeted · your move" : "Your move";
     else if (myRole) myBanner = SEAT_ROLE_LABEL[myRole];
@@ -101,12 +110,13 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                 isTurn={p.id === turnId}
                 waiting={awaiting.includes(p.id)}
                 isHost={p.id === view.hostId}
-                targetable={!!targeting && p.alive && !busy}
+                targetable={!!targeting && canTarget(p) && !busy}
                 onPick={() => chooseTarget(p.id)}
                 index={i}
                 role={roles[p.id]}
-                dimmed={!!targeting && !p.alive}
+                dimmed={!!targeting && !canTarget(p)}
                 variant={view.variant}
+                known={known.get(p.id)}
               />
             ))}
           </section>
@@ -117,6 +127,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
               {/* GameEffects portals "what just happened" announcements into this slot. Keep the id. */}
               <div id="table-herald" className="table-herald" />
               <Prompt view={view} me={me} send={send} busy={busy} targeting={targeting} setTargeting={setTargeting} />
+              <SwapNote view={view} />
             </div>
           </section>
 
@@ -132,6 +143,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                   <div className="my-sub">
                     <span className="my-you">You</span>
                     {me.id === view.hostId && <span className="badge">host</span>}
+                    {me.poisoned && me.alive && <PoisonBadge />}
                   </div>
                   <ClaimedRow p={me} />
                 </div>
@@ -146,7 +158,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
                       role={c.role}
                       size="lg"
                       lost={c.revealed}
-                      onPick={pickingCard && !c.revealed ? () => send({ type: "reveal", cardIndex: i }) : undefined}
+                      onPick={pickingCard && !c.revealed ? () => send(giving ? { type: "give", cardIndex: i } : { type: "reveal", cardIndex: i }) : undefined}
                       disabled={busy}
                     />
                   </div>
@@ -168,7 +180,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
       </div>
 
       <aside className="sidebar">
-        <ReferencePanel variant={view.variant} />
+        <ReferencePanel variant={view.variant} court={view.court} />
       </aside>
     </div>
   );

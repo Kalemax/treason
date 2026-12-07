@@ -1,5 +1,7 @@
 // What a single player is allowed to see. Hidden cards and the Court deck never leave the server.
-import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Notice, type Phase } from "./engine";
+import { availableActions, blockOptions, canChallenge, isAlive, isPoisoned, type Flash, type Game, type LogEntry, type Notice, type Phase, type Swap } from "./engine";
+import { isRivalCourt } from "./variants/rivalCourt";
+import { courtRoles } from "./rules";
 import { plays, variantOf, type VariantId } from "./variant";
 import type { ActionType, Role } from "./roles";
 import { claimsOnShow, type ShownClaim } from "./variants/bounty";
@@ -27,6 +29,15 @@ export interface PublicPlayer {
   claimed?: ShownClaim[];
   /** Sealed / Costly Coups only: unbroken Coup seals (public). See lib/variants/coups.ts. */
   seals?: number;
+  /** The Rival Court: poisoned, so pays for the antidote or loses a card at the start of their next turn. Public. */
+  poisoned?: boolean;
+}
+
+/** The Rival Court: a card of another player's that you privately know (you handed it over in a Masquerade). */
+export interface KnownCard {
+  playerId: string;
+  cardIndex: number;
+  role: Role;
 }
 
 export type PublicPhase =
@@ -47,10 +58,16 @@ export interface GameView {
   lastWinnerId: string | null;
   flash: Flash | null;
   notice: Notice | null;
+  /** The Rival Court: the five characters in play, in seat order. Only in that variant. */
+  court?: Role[];
   you: {
     actions: ActionType[];
     canChallenge: boolean;
     blockOptions: Role[];
+    /** The Rival Court: cards of other players you privately know. Yours alone. */
+    known?: KnownCard[];
+    /** The Rival Court: your latest Masquerade, as you saw it. */
+    swap?: Swap;
   } | null;
 }
 
@@ -62,6 +79,11 @@ export function viewFor(g: Game, playerId: string | null): GameView {
     const { act, keepCount, options } = g.phase;
     phase = { type: "exchange", act, keepCount, ...(act.actorId === me?.id ? { options } : {}) };
   }
+  // The Rival Court: each player sees only their own private notes and Masquerade.
+  const known: KnownCard[] = me
+    ? (g.notes ?? []).filter((n) => n.viewer === me.id).map((n) => ({ playerId: n.subject, cardIndex: n.cardIndex, role: n.role }))
+    : [];
+  const swap = me ? g.swaps?.[me.id] : undefined;
   return {
     code: g.code,
     variant: variantOf(g).id,
@@ -77,6 +99,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       ...(plays(g, "bounty") ? { claimed: g.phase.type === "lobby" ? [] : claimsOnShow(g.dossiers?.[p.id]) } : {}),
       ...(hasSealRule(g) ? { seals: sealsOf(p) } : {}),
       alive: g.phase.type === "lobby" ? true : isAlive(p),
+      ...(isPoisoned(g, p.id) ? { poisoned: true } : {}),
       cards: p.cards.map((c) => ({
         // Everyone sees all cards once the game is over.
         role: c.revealed || p.id === me?.id || ended ? c.role : null,
@@ -90,11 +113,14 @@ export function viewFor(g: Game, playerId: string | null): GameView {
     lastWinnerId: g.lastWinnerId,
     flash: g.flash ?? null,
     notice: g.notice ?? null,
+    ...(isRivalCourt(g) ? { court: courtRoles(g) } : {}),
     you: me
       ? {
           actions: availableActions(g, me),
           canChallenge: canChallenge(g, me),
           blockOptions: blockOptions(g, me),
+          ...(known.length ? { known } : {}),
+          ...(swap ? { swap } : {}),
         }
       : null,
   };

@@ -28,6 +28,16 @@ import { actionsInPlay, blockersOf, blockScope, costOf, courtRoles } from "./rul
 import { refundIfBlocked, spoilsFor } from "./variants/shade";
 import { bountyFor, bountySplit, bountyText } from "./variants/bounty";
 import { EXCHANGE_DRAW, STEAL_AMOUNT, TAKE_AMOUNT, pairBlockOf, pairName, pairProof } from "./variants/twins";
+import {
+  ANTIDOTE_PRICE,
+  collectAmount,
+  isRivalCourt,
+  isValidCourt,
+  randomCourt,
+  RANSOM_PRICE,
+  seatOrder,
+  waylayAmount,
+} from "./variants/rivalCourt";
 
 export interface Card {
   role: Role;
@@ -90,6 +100,8 @@ export interface Block {
 
 export type Next =
   | { kind: "endTurn" }
+  /** The Rival Court: poison has been dealt with, so the current player now takes their turn. */
+  | { kind: "beginTurn" }
   | { kind: "continueAction"; act: Act }
   | { kind: "resolveAction"; act: Act };
 
@@ -119,11 +131,33 @@ export type Phase =
       spoilsTo?: string;
     }
   | { type: "exchange"; act: Act; options: Role[]; keepCount: number }
+  /** The Rival Court: a poisoned player, at the start of their turn, pays for the antidote or loses a card. */
+  | { type: "antidote"; playerId: string }
+  /** The Rival Court: a Masquerade went through and the actor picks which card to give. */
+  | { type: "masquerade"; act: Act }
   | { type: "ended"; winnerId: string };
 
 export interface LogEntry {
   id: number;
   text: string;
+}
+
+/** The Rival Court: one card a player privately knows another player holds (after a Masquerade). */
+export interface Note {
+  viewer: string;
+  subject: string;
+  cardIndex: number;
+  role: Role;
+}
+
+/** The Rival Court: what a player gave and got in their latest Masquerade. Private to that player. */
+export interface Swap {
+  /** Log sequence number when it happened. */
+  id: number;
+  /** The other player; missing when the trade was with the Court. */
+  withId?: string;
+  gave: Role;
+  got: Role;
 }
 
 /** A one-off announcement for the top of everyone's screen (a player walking out). */
@@ -155,6 +189,14 @@ export interface Game {
   dossiers?: Record<string, Dossier>;
   /** Latest announcement for every screen (see Notice). */
   notice?: Notice | null;
+  /** The Rival Court: the five characters in play, one per seat, chosen by the host. Public. */
+  court?: Role[];
+  /** The Rival Court: poisoned players and who poisoned them (target id -> poisoner id). Public. */
+  poison?: Record<string, string>;
+  /** The Rival Court: private knowledge from Masquerades. Never sent, except each viewer's own (lib/view.ts). */
+  notes?: Note[];
+  /** The Rival Court: each player's latest Masquerade, as they saw it. Private to that player. */
+  swaps?: Record<string, Swap>;
 }
 
 export type Move =
@@ -169,7 +211,11 @@ export type Move =
   | { type: "challenge" }
   | { type: "block"; role?: Role }
   | { type: "reveal"; cardIndex: number }
-  | { type: "exchange"; keep: number[] };
+  | { type: "exchange"; keep: number[] }
+  // The Rival Court
+  | { type: "court"; court: Role[] }
+  | { type: "antidote"; pay: boolean }
+  | { type: "give"; cardIndex: number };
 
 export class GameError extends Error {}
 
@@ -275,6 +321,8 @@ export function createGame(code: string, hostName: string, variant: VariantId = 
     createdAt: Date.now(),
     lobbySince: Date.now(),
   };
+  // The Rival Court: a new lobby starts on a random mix so players meet the rivals; the host can change it.
+  if (isRivalCourt(game)) game.court = randomCourt();
   log(game, `${player.name} created the game.`);
   return { game, player };
 }
@@ -352,6 +400,7 @@ function startGame(g: Game) {
   }
   g.deck = deck;
   g.dossiers = {};
+  if (isRivalCourt(g)) startRivalCourt(g);
   // The winner of the last game starts; otherwise pick at random.
   const starter =
     g.players.find((p) => p.id === g.lastWinnerId) ?? g.players[randomInt(g.players.length)];
@@ -383,6 +432,15 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       if (playerId !== g.hostId) throw new GameError("Only the host can change the rules");
       if (!isVariantId(move.variant)) throw new GameError("Unknown rule set");
       g.variant = move.variant;
+      if (isRivalCourt(g) && !isValidCourt(g.court)) g.court = randomCourt();
+      return;
+
+    case "court":
+      if (phase.type !== "lobby") throw new GameError("The Court is chosen in the lobby");
+      if (playerId !== g.hostId) throw new GameError("Only the host can choose the Court");
+      if (!isRivalCourt(g)) throw new GameError("This game plays the classic characters");
+      if (!isValidCourt(move.court)) throw new GameError("Choose one character for each seat");
+      g.court = seatOrder(move.court);
       return;
 
     case "kick":
@@ -409,6 +467,9 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
       g.currentPlayerId = null;
       g.flash = null;
       g.notice = null;
+      delete g.poison;
+      delete g.notes;
+      delete g.swaps;
       // Anyone who walked out of the game does not come back for the rematch.
       for (const p of g.players.filter((x) => x.left && !x.isBot)) removeFromLobby(g, p.id, "is gone");
       g.lobbySince = Date.now();
@@ -433,6 +494,12 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 
     case "exchange":
       return finishExchange(g, me, move.keep);
+
+    case "antidote":
+      return antidote(g, me, move.pay);
+
+    case "give":
+      return give(g, me, move.cardIndex);
   }
   throw new GameError("Unknown move");
 }
@@ -442,8 +509,15 @@ export function applyMove(g: Game, playerId: string, move: Move): void {
 export function availableActions(g: Game, p: Player): ActionType[] {
   if (g.phase.type !== "action" || g.currentPlayerId !== p.id) return [];
   if (p.coins >= MUST_COUP_AT) return ["coup"];
-  // A pair claim (Twins) needs two face-down cards.
-  return actionsInPlay(g).filter((a) => p.coins >= costOf(g, a, p) && (!ACTIONS[a].pair || influence(p) >= 2));
+  // A pair claim (Twins) needs two face-down cards; an aimed action needs someone to aim at.
+  return actionsInPlay(g).filter(
+    (a) => p.coins >= costOf(g, a, p) && (!ACTIONS[a].pair || influence(p) >= 2) && (!ACTIONS[a].needsTarget || validTargets(g, p, a).length > 0),
+  );
+}
+
+/** Who `p` may aim `action` at: anyone else still in the game (but nobody already poisoned). */
+export function validTargets(g: Game, p: Player, action: ActionType): Player[] {
+  return alivePlayers(g).filter((t) => t.id !== p.id && !(action === "poison" && isPoisoned(g, t.id)));
 }
 
 function declareAction(g: Game, me: Player, type: ActionType, targetId?: string): void {
@@ -462,6 +536,7 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
   if (info.needsTarget) {
     target = g.players.find((p) => p.id === targetId);
     if (!target || target.id === me.id || !isAlive(target)) throw new GameError("Choose a valid target");
+    if (type === "poison" && isPoisoned(g, target.id)) throw new GameError("They are already poisoned");
     act.targetId = target.id;
   }
 
@@ -485,8 +560,19 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
     ambush: `${me.name} claims two Shades and pays 3 to ambush ${t}.`,
     plunder: `${me.name} claims two Corsairs to plunder ${t}.`,
     grandExchange: `${me.name} claims two Envoys for a Grand Exchange.`,
+    collect: `${me.name} claims Usurer to Collect.`,
+    poison: `${me.name} claims Poisoner and pays ${cost} to poison ${t}.`,
+    waylay: `${me.name} claims Brigand to waylay ${t}.`,
+    masquerade: `${me.name} claims Changeling to masquerade with ${t}.`,
+    masqueradeCourt: `${me.name} claims Changeling to masquerade with the Court.`,
   };
   log(g, desc[type]);
+
+  // The Rival Court: a Coup waits on a target who could pay a Castellan's Ransom.
+  if (type === "coup" && target && canRansom(g, target)) {
+    g.phase = { type: "respondAction", act, awaiting: [target.id], challengeAllowed: false };
+    return;
+  }
 
   if (!info.claim && blockScope(g, type) === "none") {
     // Income and Coup cannot be challenged or blocked.
@@ -582,6 +668,8 @@ function resolveAction(g: Game, act: Act): void {
       g.phase = { type: "exchange", act, options: [...hand, ...drawn], keepCount: hand.length };
       return;
     }
+    default:
+      return resolveRival(g, act, actor, target);
   }
 }
 
@@ -598,6 +686,7 @@ function finishExchange(g: Game, me: Player, keep: number[]): void {
   returnToCourt(g, returned);
   log(g, `${me.name} exchanges cards with the Court.`);
   noteHandChanged(g, me.id);
+  forgetCard(g, me.id);
   endTurn(g);
 }
 
@@ -612,8 +701,9 @@ function pass(g: Game, me: Player): void {
     if (me.id === phase.act.targetId) phase.act.targetDeclinedBlock = true;
     // Letting it happen says something about what you hold.
     const scope = blockScope(g, phase.act.type);
-    if (scope === "anyone" || (scope === "target" && me.id === phase.act.targetId))
-      noteDeclinedBlock(g, me.id, blockersOf(g, phase.act.type), DECLINE_TELL[phase.act.type] ?? 0.6);
+    // The Rival Court: only the target of a Coup may ransom it.
+    if (scope === "anyone" || ((scope === "target" || phase.act.type === "coup") && me.id === phase.act.targetId))
+      noteDeclinedBlock(g, me.id, blockersOf(g, phase.act.type), phase.act.type === "coup" && isRivalCourt(g) ? RANSOM_DECLINE_TELL : (DECLINE_TELL[phase.act.type] ?? 0.6));
     if (phase.awaiting.length === 0) {
       if (phase.challengeAllowed && info.claim) noteStood(g, phase.act.actorId, info.claim, info.pair);
       resolveAction(g, phase.act);
@@ -627,8 +717,7 @@ function pass(g: Game, me: Player): void {
       const blocker = getPlayer(g, phase.block.blockerId);
       if (phase.block.pair) noteStood(g, blocker.id, phase.block.role, true);
       else noteStoodAny(g, blocker.id, phase.block.anyOf ?? [phase.block.role]);
-      log(g, `${blocker.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
-      refundBlocked(g, phase.act);
+      blockStands(g, phase.act, blocker);
       endTurn(g);
     }
     return;
@@ -638,7 +727,25 @@ function pass(g: Game, me: Player): void {
 
 /** How loudly passing up a block says "I don't hold the blocker" (see lib/dossier.ts). */
 // Twins: passing up Bulwark only says "not two Wardens", a faint hint about holding one.
-const DECLINE_TELL: Partial<Record<ActionType, number>> = { assassinate: 2.5, steal: 0.9, foreignAid: 0.12, plunder: 0.9, coup: 0.15 };
+const DECLINE_TELL: Partial<Record<ActionType, number>> = {
+  assassinate: 2.5,
+  steal: 0.9,
+  foreignAid: 0.12,
+  plunder: 0.9,
+  coup: 0.15,
+  // The Rival Court.
+  poison: 1.5,
+  waylay: 0.9,
+};
+/** The Rival Court: taking a Coup with the coins to ransom it. Hardly anyone holding a Castellan would. */
+const RANSOM_DECLINE_TELL = 2.0;
+
+/** A block went unchallenged or was proven. A Castellan's Ransom is paid only now. */
+function blockStands(g: Game, act: Act, blocker: Player) {
+  if (act.type === "coup" && isRivalCourt(g)) return payRansom(g, blocker);
+  log(g, `${blocker.name}'s block stands. ${ACTIONS[act.type].label} fails.`);
+  refundBlocked(g, act);
+}
 
 export function canChallenge(g: Game, p: Player): boolean {
   const phase = g.phase;
@@ -650,6 +757,7 @@ export function canChallenge(g: Game, p: Player): boolean {
 export function blockOptions(g: Game, p: Player): Role[] {
   const phase = g.phase;
   if (phase.type !== "respondAction" || !phase.awaiting.includes(p.id)) return [];
+  if (phase.act.type === "coup" && isRivalCourt(g)) return phase.act.targetId === p.id && canRansom(g, p) ? blockersOf(g, "coup") : [];
   const scope = blockScope(g, phase.act.type);
   if (scope === "anyone") return blockersOf(g, phase.act.type);
   if (scope === "target" && phase.act.targetId === p.id && canClaimBlock(g, phase.act.type, p)) return blockersOf(g, phase.act.type);
@@ -701,7 +809,9 @@ function block(g: Game, me: Player, role?: Role): void {
   // Twins: a pair block (Bulwark) claims two of one of its characters.
   const pairBlock = pairBlockOf(g, phase.act.type);
   const claimed = pairBlock ? `${pairName(anyOf)} (${pairBlock})` : claimName(anyOf);
-  log(g, `${me.name} blocks ${actor.name}'s ${ACTIONS[phase.act.type].label} claiming ${claimed}.`);
+  if (!pairBlock && phase.act.type === "coup")
+    log(g, `${me.name} claims ${claimName(anyOf)} and offers ${RANSOM_PRICE} coins in ransom against ${actor.name}'s Coup.`);
+  else log(g, `${me.name} blocks ${actor.name}'s ${ACTIONS[phase.act.type].label} claiming ${claimed}.`);
   // Nobody challenged the action's own claim before the block came in.
   const claim = ACTIONS[phase.act.type].claim;
   if (phase.challengeAllowed && claim) noteStood(g, actor.id, claim, ACTIONS[phase.act.type].pair);
@@ -760,11 +870,13 @@ function reveal(g: Game, me: Player, cardIndex: number): void {
       g.flash = { id: g.logSeq, playerId: me.id, role: shown, ...(pair ? { count: 2 } : {}) };
       returnToCourt(g, proof.map((c) => c.role));
       const fresh = drawFromCourt(g, proof.length);
-      proof.forEach((c, i) => (c.role = fresh[i]));
+      proof.forEach((c, i) => {
+        c.role = fresh[i];
+        forgetCard(g, me.id, me.cards.indexOf(c));
+      });
       let next: Next;
       if (phase.block) {
-        log(g, `${me.name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
-        refundBlocked(g, phase.act);
+        blockStands(g, phase.act, me);
         next = { kind: "endTurn" };
       } else {
         next = { kind: "continueAction", act: phase.act };
@@ -837,9 +949,11 @@ function loseInfluence(g: Game, p: Player, reason: string, next: Next, spoilsTo?
  */
 function revealCard(g: Game, p: Player, i: number, spoilsTo?: string) {
   p.cards[i].revealed = true;
+  forgetCard(g, p.id, i);
   noteLost(g, p.id, p.cards[i].role);
   log(g, `${p.name} loses influence: ${roleName(p.cards[i].role)} is revealed.`);
   if (!isAlive(p)) {
+    if (g.poison) delete g.poison[p.id]; // poison lapses with its target
     log(g, `${p.name} has been exiled.`);
     const taker = spoilsTo ? g.players.find((x) => x.id === spoilsTo) : undefined;
     if (taker && isAlive(taker) && p.coins > 0) {
@@ -875,6 +989,12 @@ function runNext(g: Game, next: Next): void {
   switch (next.kind) {
     case "endTurn":
       return endTurn(g);
+    case "beginTurn":
+      if (isAlive(getPlayer(g, g.currentPlayerId))) {
+        g.phase = { type: "action" };
+        return;
+      }
+      return endTurn(g);
     case "continueAction":
       return continueAction(g, next.act);
     case "resolveAction":
@@ -892,6 +1012,8 @@ function endTurn(g: Game): void {
       break;
     }
   }
+  // The Rival Court: poison is dealt with before anything else, even a forced Coup.
+  if (g.currentPlayerId && isPoisoned(g, g.currentPlayerId)) return poisonTakesHold(g);
   g.phase = { type: "action" };
 }
 
@@ -936,6 +1058,8 @@ function leaveGame(g: Game, me: Player): void {
       noteLost(g, me.id, c.role);
     }
     me.coins = 0;
+    forgetCard(g, me.id);
+    if (g.poison) delete g.poison[me.id];
     log(g, `${me.name} has been exiled.`);
   }
   if (checkGameOver(g)) return;
@@ -963,8 +1087,7 @@ function leaveGame(g: Game, me: Player): void {
       if (!phase.awaiting.includes(me.id)) return;
       phase.awaiting = phase.awaiting.filter((id) => id !== me.id);
       if (phase.awaiting.length === 0) {
-        log(g, `${getPlayer(g, phase.block.blockerId).name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
-        refundBlocked(g, phase.act);
+        blockStands(g, phase.act, getPlayer(g, phase.block.blockerId));
         return endTurn(g);
       }
       return;
@@ -978,8 +1101,7 @@ function leaveGame(g: Game, me: Player): void {
       }
       if (gone(phase.challengerId)) {
         if (phase.block) {
-          log(g, `${getPlayer(g, phase.defenderId).name}'s block stands. ${ACTIONS[phase.act.type].label} fails.`);
-          refundBlocked(g, phase.act);
+          blockStands(g, phase.act, getPlayer(g, phase.defenderId));
           return endTurn(g);
         }
         return continueAction(g, phase.act);
@@ -996,5 +1118,165 @@ function leaveGame(g: Game, me: Player): void {
         return endTurn(g);
       }
       return;
+
+    case "masquerade":
+    case "antidote":
+      // The Rival Court: the one choosing walked out; their turn ends with them.
+      if (gone(phase.type === "masquerade" ? phase.act.actorId : phase.playerId)) return endTurn(g);
+      return;
   }
+}
+
+// ---------- The Rival Court (variant "rival-court"; see lib/variants/rivalCourt.ts) ----------
+
+function startRivalCourt(g: Game): void {
+  g.court = courtRoles(g);
+  g.poison = {};
+  g.notes = [];
+  g.swaps = {};
+  log(g, `The Court: ${g.court.map(roleName).join(", ")}.`);
+}
+
+export function isPoisoned(g: Game, playerId: string): boolean {
+  return !!g.poison && playerId in g.poison;
+}
+
+/** Someone's card changed or was lost: whatever anyone privately knew about it is void. */
+function forgetCard(g: Game, playerId: string, cardIndex?: number) {
+  if (!g.notes?.length) return;
+  g.notes = g.notes.filter((n) => !(n.subject === playerId && (cardIndex === undefined || n.cardIndex === cardIndex)));
+}
+
+function addNote(g: Game, viewer: string, subject: string, cardIndex: number, role: Role) {
+  forgetCard(g, subject, cardIndex);
+  (g.notes ??= []).push({ viewer, subject, cardIndex, role });
+}
+
+/** Could `target` claim a Castellan's Ransom against a Coup? Only with one in the Court and the coins to pay. */
+function canRansom(g: Game, target: Player): boolean {
+  return isRivalCourt(g) && blockersOf(g, "coup").length > 0 && target.coins >= RANSOM_PRICE;
+}
+
+/** The Ransom stood: it is paid now (as far as the purse goes), and the Coup's coins stay spent. */
+function payRansom(g: Game, blocker: Player): void {
+  const paid = Math.min(RANSOM_PRICE, blocker.coins);
+  blocker.coins -= paid;
+  log(g, `${blocker.name} pays ${paid} in ransom. The Coup is turned away.`);
+}
+
+function resolveRival(g: Game, act: Act, actor: Player, target?: Player): void {
+  switch (act.type) {
+    case "collect": {
+      const lost = g.players.reduce((n, p) => n + p.cards.filter((c) => c.revealed).length, 0);
+      const amount = collectAmount(lost);
+      actor.coins += amount;
+      log(g, `${actor.name} collects on the ruin of others (+${amount}).`);
+      return endTurn(g);
+    }
+    case "waylay": {
+      const amount = target && isAlive(target) ? waylayAmount(target.coins) : 0;
+      if (target) target.coins -= amount;
+      actor.coins += amount;
+      log(g, `${actor.name} waylays ${target?.name ?? "nobody"} and takes ${amount} coin${amount === 1 ? "" : "s"}.`);
+      return endTurn(g);
+    }
+    case "poison":
+      if (target && isAlive(target) && !isPoisoned(g, target.id)) {
+        (g.poison ??= {})[target.id] = actor.id;
+        log(g, `${target.name} is poisoned: at the start of their turn, pay ${ANTIDOTE_PRICE} or lose an influence.`);
+      }
+      return endTurn(g);
+    case "masquerade":
+    case "masqueradeCourt": {
+      if (act.type === "masquerade" && (!target || !isAlive(target))) {
+        log(g, `The Masquerade finds nobody to trade with.`);
+        return endTurn(g);
+      }
+      const live = actor.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+      if (live.length === 1) return masquerade(g, actor, live[0].i, target);
+      g.phase = { type: "masquerade", act };
+      return;
+    }
+  }
+  return endTurn(g);
+}
+
+function give(g: Game, me: Player, cardIndex: number): void {
+  const phase = g.phase;
+  if (phase.type !== "masquerade" || phase.act.actorId !== me.id) throw new GameError("You aren't masquerading");
+  const card = me.cards[cardIndex];
+  if (!card || card.revealed) throw new GameError("Choose one of your face-down cards");
+  if (phase.act.type === "masqueradeCourt") return masquerade(g, me, cardIndex);
+  const target = getPlayer(g, phase.act.targetId);
+  if (!isAlive(target)) {
+    log(g, `The Masquerade finds nobody to trade with.`);
+    return endTurn(g);
+  }
+  masquerade(g, me, cardIndex, target);
+}
+
+/**
+ * Changeling: `actor` gives card `giveIndex` to `target` and takes one of theirs at random. With no
+ * target it is a Masquerade with the Court: one card drawn at random from the Court, and the card
+ * given shuffled back in (after the draw, so it never comes straight back).
+ */
+function masquerade(g: Game, actor: Player, giveIndex: number, target?: Player): void {
+  const gave = actor.cards[giveIndex].role;
+  if (!target) {
+    const got = drawFromCourt(g, 1)[0];
+    if (!got) {
+      log(g, `The Masquerade finds nobody to trade with.`);
+      return endTurn(g);
+    }
+    actor.cards[giveIndex].role = got;
+    returnToCourt(g, [gave]);
+    log(g, `${actor.name} trades a card with the Court.`);
+    forgetCard(g, actor.id, giveIndex);
+    (g.swaps ??= {})[actor.id] = { id: g.logSeq, gave, got };
+    noteHandChanged(g, actor.id, 0.6);
+    return endTurn(g);
+  }
+  const theirs = target.cards.map((c, i) => ({ c, i })).filter((x) => !x.c.revealed);
+  const takeIndex = theirs[randomInt(theirs.length)].i;
+  const got = target.cards[takeIndex].role;
+  actor.cards[giveIndex].role = got;
+  target.cards[takeIndex].role = gave;
+  log(g, `${actor.name} trades a card with ${target.name}.`);
+  // Each now knows one card the other holds: the one they just handed over.
+  addNote(g, actor.id, target.id, takeIndex, gave);
+  addNote(g, target.id, actor.id, giveIndex, got);
+  g.swaps ??= {};
+  g.swaps[actor.id] = { id: g.logSeq, withId: target.id, gave, got };
+  g.swaps[target.id] = { id: g.logSeq, withId: actor.id, gave: got, got: gave };
+  // One card each changed hands: older reads of both fade, but less than after an Exchange.
+  noteHandChanged(g, actor.id, 0.6);
+  noteHandChanged(g, target.id, 0.6);
+  endTurn(g);
+}
+
+/** Start of a poisoned player's turn: pay for the antidote if they can, or lose a card. */
+function poisonTakesHold(g: Game): void {
+  const p = getPlayer(g, g.currentPlayerId);
+  if (p.coins >= ANTIDOTE_PRICE) {
+    g.phase = { type: "antidote", playerId: p.id };
+    return;
+  }
+  delete g.poison![p.id];
+  log(g, `${p.name} cannot pay for the antidote.`);
+  return loseInfluence(g, p, `You were poisoned and could not pay ${ANTIDOTE_PRICE} for the antidote.`, { kind: "beginTurn" });
+}
+
+function antidote(g: Game, me: Player, pay: boolean): void {
+  const phase = g.phase;
+  if (phase.type !== "antidote" || phase.playerId !== me.id) throw new GameError("You aren't poisoned");
+  if (pay && me.coins < ANTIDOTE_PRICE) throw new GameError(`The antidote costs ${ANTIDOTE_PRICE} coins`);
+  if (g.poison) delete g.poison[me.id];
+  if (pay) {
+    me.coins -= ANTIDOTE_PRICE;
+    log(g, `${me.name} pays ${ANTIDOTE_PRICE} for the antidote.`);
+    g.phase = { type: "action" };
+    return;
+  }
+  log(g, `${me.name} refuses the antidote.`);
+  return loseInfluence(g, me, "You refused the antidote and the poison took hold.", { kind: "beginTurn" });
 }

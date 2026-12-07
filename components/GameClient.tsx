@@ -11,6 +11,7 @@ import { JoinHere, Lobby } from "./game/Lobby";
 import { GameLoading, GameNotFound } from "./game/StatusScreens";
 import { Table } from "./game/Table";
 import { TopBar } from "./game/TopBar";
+import { RivalCardText } from "./game/variants/RivalCourt";
 
 const POLL_MS = 1200;
 const HIDDEN_POLL_MS = 5000;
@@ -172,6 +173,7 @@ export function GameClient({ code }: { code: string }) {
 
   return (
     <CardVariant value={view.variant}>
+    <RivalCardText view={view}>
       <main className="game">
         <TopBar view={view} inGame={!inLobby} onLeave={leaveGame} />
         {notice && (
@@ -201,6 +203,7 @@ export function GameClient({ code }: { code: string }) {
           <Table view={view} me={me} send={send} busy={busy} />
         )}
       </main>
+    </RivalCardText>
     </CardVariant>
   );
 }

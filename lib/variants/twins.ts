@@ -30,7 +30,7 @@ export function isPairAction(action: ActionType): boolean {
 }
 
 /** What two of each character allows: the power's name and one short line. */
-export const PAIR_POWERS: Record<Role, { name: string; text: string }> = {
+export const PAIR_POWERS: Partial<Record<Role, { name: string; text: string }>> = {
   magnate: { name: "Windfall", text: "take 5 coins" },
   shade: { name: "Ambush", text: "pay 3, target loses a card, no block" },
   corsair: { name: "Plunder", text: "take up to 4, blocked like Steal" },
@@ -39,7 +39,7 @@ export const PAIR_POWERS: Record<Role, { name: string; text: string }> = {
 };
 
 /** A character's pair power as its card states it: "Two Magnates, Windfall: take 5 coins." */
-export const PAIR_CARD_TEXT: Record<Role, string> = {
+export const PAIR_CARD_TEXT: Partial<Record<Role, string>> = {
   magnate: "Two Magnates, Windfall: take 5 coins.",
   shade: "Two Shades, Ambush: as Assassinate, but it cannot be blocked.",
   corsair: "Two Corsairs, Plunder: take up to 4 coins from a player.",

@@ -8,7 +8,20 @@ import { pairBlockOf } from "../lib/variants/twins";
 
 const CHALLENGE_THRESHOLD = 0.8;
 const BLUFF_TAX_CHANCE = 0.2;
-const KEEP_VALUE: Record<Role, number> = { magnate: 5, shade: 4, corsair: 3, warden: 3, envoy: 2 };
+// The old bot predates the Rival Court: it never claims a rival, but it can hold them, keep
+// them, block with them honestly and answer their prompts.
+const KEEP_VALUE: Record<Role, number> = {
+  magnate: 5,
+  shade: 4,
+  corsair: 3,
+  warden: 3,
+  envoy: 2,
+  usurer: 4,
+  poisoner: 4,
+  castellan: 3,
+  brigand: 3,
+  changeling: 2,
+};
 
 const liveCards = (p: Player) => p.cards.filter((c) => !c.revealed);
 const hasRole = (p: Player, r: Role) => liveCards(p).some((c) => c.role === r);
@@ -74,6 +87,10 @@ export function legacyMove(g: Game, bot: Player): Move {
     }
     case "loseInfluence":
       return { type: "reveal", cardIndex: leastValuableCard(bot) };
+    case "antidote":
+      return { type: "antidote", pay: true };
+    case "masquerade":
+      return { type: "give", cardIndex: leastValuableCard(bot) };
     case "exchange": {
       const ranked = ph.options.map((role, i) => ({ role, i })).sort((a, b) => KEEP_VALUE[b.role] - KEEP_VALUE[a.role]);
       const keep: number[] = [];

@@ -15,7 +15,7 @@ import { isAlive, type Game, type Player } from "../engine";
  * choosing cards to keep. A pair narrows what can be claimed honestly and dies with either card,
  * so only the strong pair powers are worth chasing.
  */
-const PAIR_KEEP: Record<Role, number> = { magnate: 2.6, shade: 2.2, warden: 1.6, corsair: 1.2, envoy: 0.3 };
+const PAIR_KEEP: Partial<Record<Role, number>> = { magnate: 2.6, shade: 2.2, warden: 1.6, corsair: 1.2, envoy: 0.3 };
 
 /**
  * The table calls pair claims far more often than single claims: PAIR_CALL is the chance one
@@ -143,7 +143,7 @@ export function chooseKeepPair(options: Role[], value: (r: Role) => number): num
     for (let j = i + 1; j < options.length; j++) {
       const same = options[i] === options[j];
       // Two of a kind is worth its pair power, less what a second distinct character offers.
-      const total = v[i] + v[j] + (same ? PAIR_KEEP[options[i]] - 2.5 : 0);
+      const total = v[i] + v[j] + (same ? (PAIR_KEEP[options[i]] ?? 2.5) - 2.5 : 0);
       if (total > bestV) (bestV = total), (best = [i, j]);
     }
   return best;

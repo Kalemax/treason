@@ -7,14 +7,18 @@ import type { VariantId } from "./variant";
 import { shadeCardText } from "./variants/shade";
 import { coupCost } from "./variants/coups";
 import { PAIR_ACTIONS, pairBlockOf, playsTwins } from "./variants/twins";
+import { courtActions, courtOf, isRivalCourt, seatBlockers } from "./variants/rivalCourt";
 
 /** Anything that knows its variant: a Game on the server, a GameView on the client. */
 export interface RulesSubject {
   variant?: VariantId | string;
+  /** The Rival Court: the five characters the host picked (lib/variants/rivalCourt.ts). */
+  court?: Role[];
 }
 
 /** The characters dealt into this game's Court, COPIES_PER_ROLE of each. */
 export function courtRoles(_g: RulesSubject): Role[] {
+  if (isRivalCourt(_g)) return courtOf(_g);
   return ALL_ROLES;
 }
 
@@ -27,6 +31,7 @@ export function courtSize(g: RulesSubject): number {
 export function actionsInPlay(g: RulesSubject): ActionType[] {
   // Twins adds the pair actions.
   if (playsTwins(g)) return [...ACTION_ORDER, ...PAIR_ACTIONS];
+  if (isRivalCourt(g)) return courtActions(courtOf(g));
   return ACTION_ORDER;
 }
 
@@ -34,6 +39,8 @@ export function actionsInPlay(g: RulesSubject): ActionType[] {
 export function blockersOf(g: RulesSubject, action: ActionType): Role[] {
   // Twins: the target of a Coup may block it with two Wardens (Bulwark).
   if (pairBlockOf(g, action)) return ["warden"];
+  // The Rival Court: blocks go by seat, whoever holds it (and a Castellan ransoms a Coup).
+  if (isRivalCourt(g)) return seatBlockers(action, courtOf(g));
   return ACTIONS[action].blockedBy;
 }
 

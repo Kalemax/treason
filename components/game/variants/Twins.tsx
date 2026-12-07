@@ -109,7 +109,7 @@ export function PairReference() {
       <ul className="ref-pairs">
         {ALL_ROLES.map((role) => {
           const info = ROLES[role];
-          const { name, text } = PAIR_POWERS[role];
+          const { name, text } = PAIR_POWERS[role]!;
           return (
             <li key={role} className="ref-pair" style={{ "--role": info.color, "--role-accent": info.accent } as CSSProperties}>
               <PairMark role={role} size={20} />

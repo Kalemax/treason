@@ -12,7 +12,7 @@
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
 import { ACTIONS, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
-import { blockersOf, blockScope, costOf, courtSize } from "./rules";
+import { blockersOf, blockScope, costOf, courtRoles, courtSize } from "./rules";
 import { refundIfBlocked, takesSpoils } from "./variants/shade";
 import {
   applyMove,
@@ -20,9 +20,12 @@ import {
   blockOptions,
   canChallenge,
   isAlive,
+  isPoisoned,
+  validTargets,
   type Act,
   type Game,
   type Move,
+  type Note,
   type Phase,
   type Player,
 } from "./engine";
@@ -45,6 +48,7 @@ import {
 } from "./variants/twinsBots";
 
 export { backs, pairProbability } from "./variants/twinsBots";
+import { ANTIDOTE_PRICE, collectAmount, isRivalCourt, RANSOM_PRICE, waylayAmount } from "./variants/rivalCourt";
 
 /**
  * How long bots wait before acting, by what they are about to do, so the people at the table can
@@ -59,6 +63,8 @@ export const BOT_DELAY_MS: Partial<Record<Phase["type"], number>> = {
   challengeDefense: 2400,
   loseInfluence: 2200,
   exchange: 2200,
+  antidote: 2200,
+  masquerade: 2200,
   ended: 0,
 };
 /** Up to this much is added at random, so bots don't move like clockwork. */
@@ -112,14 +118,45 @@ export const TUNE = {
 };
 
 /** How much a bot wants to keep each character (higher = keep). */
-const KEEP_VALUE: Record<Role, number> = { magnate: 5, shade: 4, corsair: 3, warden: 3, envoy: 2 };
+const KEEP_VALUE: Record<Role, number> = {
+  magnate: 5,
+  shade: 4,
+  corsair: 3,
+  warden: 3,
+  envoy: 2,
+  // The Rival Court
+  usurer: 4,
+  poisoner: 4,
+  castellan: 3.5,
+  brigand: 3,
+  changeling: 2,
+};
 
 /**
  * How much more often each claim is the truth than a bluff, as log-odds, before any read of the
  * player. Cheap, popular bluffs sit low; costly ones sit high.
  */
-const ACTION_TRUST: Partial<Record<ActionType, number>> = { tax: 1.6, assassinate: 2.0, steal: 1.8, exchange: 1.8 };
-const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.4, steal: 1.1, assassinate: 1.3 };
+const ACTION_TRUST: Partial<Record<ActionType, number>> = {
+  tax: 1.6,
+  assassinate: 2.0,
+  steal: 1.8,
+  exchange: 1.8,
+  // The Rival Court
+  collect: 1.6,
+  poison: 1.9,
+  waylay: 1.8,
+  masquerade: 1.8,
+  masqueradeCourt: 1.8,
+};
+/** Keyed by the action blocked; a "block" of a Coup is the Castellan's Ransom (The Rival Court). */
+const BLOCK_TRUST: Partial<Record<ActionType, number>> = {
+  foreignAid: 1.4,
+  steal: 1.1,
+  assassinate: 1.3,
+  waylay: 1.1,
+  poison: 1.3,
+  coup: 1.3,
+};
 const DESPERATE_TRUST = 0.2;
 
 /** How far the claim behind `act` can be taken at face value (log-odds). */
@@ -133,7 +170,7 @@ export function trustIn(g: Game, act: Act): number {
 export function trustInBlock(g: Game, act: Act, blocker: Player): number {
   if (pairBlockOf(g, act.type)) return bulwarkTrust(g);
   // A block that is the blocker's only way to stay in the game proves very little.
-  if (KILLS.includes(act.type) && liveCards(blocker).length === 1) return DESPERATE_TRUST - TUNE.distrust * crowd(g);
+  if (kills(g, act) && liveCards(blocker).length === 1) return DESPERATE_TRUST - TUNE.distrust * crowd(g);
   return (BLOCK_TRUST[act.type] ?? 1) + (bountyFor(g) ? BOUNTY_BOTS.blockTrust : 0) - TUNE.distrust * crowd(g);
 }
 
@@ -147,6 +184,14 @@ function crowd(g: Game): number {
 
 /** Actions that cost the target a card. */
 const KILLS: ActionType[] = ["assassinate", "coup", "ambush"];
+
+/** Will `act` cost its target a card? A Poison does when the target cannot pay for the antidote. */
+function kills(g: Game, act: Act): boolean {
+  if (KILLS.includes(act.type)) return true;
+  if (act.type !== "poison") return false;
+  const t = g.players.find((p) => p.id === act.targetId);
+  return !!t && t.coins < ANTIDOTE_PRICE;
+}
 
 // ---------------------------------------------------------------- who needs to act
 
@@ -164,7 +209,10 @@ export function pendingBots(g: Game): Player[] {
     case "loseInfluence":
       return bot(ph.playerId);
     case "exchange":
+    case "masquerade":
       return bot(ph.act.actorId);
+    case "antidote":
+      return bot(ph.playerId);
     default:
       return [];
   }
@@ -209,6 +257,8 @@ export function fallbackMove(g: Game, bot: Player): Move {
     return { type: "action", action: "coup", targetId: opponents(g, bot)[0]?.id };
   }
   if (ph.type === "exchange") return { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) };
+  if (ph.type === "antidote") return { type: "antidote", pay: bot.coins >= ANTIDOTE_PRICE };
+  if (ph.type === "masquerade") return { type: "give", cardIndex: bot.cards.findIndex((c) => !c.revealed) };
   if (ph.type === "challengeDefense" || ph.type === "loseInfluence")
     return { type: "reveal", cardIndex: bot.cards.findIndex((c) => !c.revealed) };
   return { type: "pass" };
@@ -265,17 +315,40 @@ function pick(options: Option[], temp: number): Move {
  * and every face-up card, and treats the claimant's hidden cards as a random draw from the rest.
  */
 export function lieProbability(g: Game, bot: Player, claimant: Player, role: Role | Role[]): number {
-  const roles = Array.isArray(role) ? role : [role];
+  const court = courtRoles(g);
+  const roles = (Array.isArray(role) ? role : [role]).filter((r) => court.includes(r));
+  if (!roles.length) return 1;
   const known: Role[] = [...liveCards(bot).map((c) => c.role)];
   for (const p of g.players) for (const c of p.cards) if (c.revealed) known.push(c.role);
+  let k = liveCards(claimant).length;
+  // The Rival Court: cards the bot privately knows (it handed them over in a Masquerade) count as seen.
+  for (const n of privateNotes(g, bot)) {
+    if (n.subject === claimant.id) {
+      if (roles.includes(n.role)) return 0;
+      k -= 1;
+    }
+    known.push(n.role);
+  }
   const unknownTotal = courtSize(g) - known.length;
   // A claim of "any of these" is a lie only if the claimant holds none of them.
   const unknownOfRole = roles.reduce((n, r) => n + COPIES_PER_ROLE - known.filter((k) => k === r).length, 0);
-  const k = liveCards(claimant).length;
   if (unknownOfRole <= 0) return 1;
   let pNone = 1;
   for (let i = 0; i < k; i++) pNone *= (unknownTotal - unknownOfRole - i) / (unknownTotal - i);
   return Math.max(0, pNone);
+}
+
+/**
+ * The Rival Court: what `bot` privately knows about other players' face-down cards (the cards it
+ * handed over in a Masquerade, or that were taken from it), still where it left them. Server-side
+ * only; the view sends each player nothing but their own.
+ */
+export function privateNotes(g: Game, bot: Player): Note[] {
+  return (g.notes ?? []).filter((n) => {
+    if (n.viewer !== bot.id || n.subject === bot.id) return false;
+    const c = g.players.find((p) => p.id === n.subject)?.cards[n.cardIndex];
+    return !!c && !c.revealed;
+  });
 }
 
 /** Chance that `subject` holds `role` as `viewer` sees it: card counting shifted by table reads. */
@@ -349,7 +422,7 @@ export function challengeRisk(g: Game, me: Player, role: Role, blocking?: Act, p
   if (!d.stood[role] && storyRoles(g, me).length >= liveCards(me).length) heat *= 1.4;
   heat *= (1 + 0.2 * d.caught) / (1 + 0.2 * d.proven);
 
-  const kill = !!blocking && KILLS.includes(blocking.type);
+  const kill = !!blocking && kills(g, blocking);
   // A block that is my only way to stay in the game convinces nobody.
   if (kill && liveCards(me).length === 1) heat *= 1.8;
   if (pair) {
@@ -443,6 +516,11 @@ function killValue(g: Game, t: Player): number {
   return v;
 }
 
+/** The paid kill of the Blade seat in this game: Assassinate, or the Rival Court's Poison. */
+function bladeAction(g: Game): ActionType {
+  return courtRoles(g).includes("poisoner") ? "poison" : "assassinate";
+}
+
 /** Extra worth of a gain that carries me to a price I care about. */
 function reach(g: Game, bot: Player, gain: number): number {
   const before = bot.coins;
@@ -450,7 +528,9 @@ function reach(g: Game, bot: Player, gain: number): number {
   const coup = costOf(g, "coup", bot);
   let v = 0;
   if (before < coup && after >= coup) v += 1.5;
-  if (before < ACTIONS.assassinate.cost && after >= ACTIONS.assassinate.cost && hasRole(bot, "shade")) v += 0.8;
+  const blade = bladeAction(g);
+  const price = ACTIONS[blade].cost;
+  if (before < price && after >= price && hasRole(bot, ACTIONS[blade].claim!)) v += 0.8;
   return v;
 }
 
@@ -458,13 +538,14 @@ function reach(g: Game, bot: Player, gain: number): number {
 function targetBlock(g: Game, bot: Player, action: ActionType, t: Player): { honest: number; bluff: number } {
   let lacks = 1;
   for (const r of blockersOf(g, action)) lacks *= 1 - holdChance(g, bot, t, r);
-  const bluffs = KILLS.includes(action) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
+  const bluffs = kills(g, { type: action, actorId: bot.id, targetId: t.id }) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
   return { honest: (1 - lacks) * 0.95, bluff: lacks * bluffs };
 }
 
 /** Chance nobody blocks `action` (aimed at `t`, if targeted). */
 function openChance(g: Game, bot: Player, action: ActionType, t?: Player): number {
-  const scope = blockScope(g, action);
+  // The Rival Court: a Coup can be ransomed by a target who can pay.
+  const scope = action === "coup" && t && ransomable(g, t) ? "target" : blockScope(g, action);
   const blockedBy = blockersOf(g, action);
   if (scope === "none" || !blockedBy.length) return 1;
   if (scope === "target") {
@@ -482,6 +563,42 @@ function openChance(g: Game, bot: Player, action: ActionType, t?: Player): numbe
   return open;
 }
 
+/** The Rival Court: a Coup would be ransomed if `t` can pay and holds (or claims) a Castellan. */
+function ransomable(g: Game, t: Player): boolean {
+  return isRivalCourt(g) && courtRoles(g).includes("castellan") && t.coins >= RANSOM_PRICE;
+}
+
+/** The Rival Court: worth of taking `amount` from `t`: mine to keep, theirs lost, and any Coup or Ransom it spoils. */
+function theft(g: Game, bot: Player, t: Player, amount: number): number {
+  let v = amount * (1 + rivalry(g)) + reach(g, bot, amount);
+  // Keeps them from affording a Coup next turn.
+  if (t.coins >= ACTIONS.coup.cost && t.coins - amount < ACTIONS.coup.cost) v += 2.5;
+  // Leaves them unable to ransom the Coup I am saving for.
+  if (ransomable(g, t) && t.coins - amount < RANSOM_PRICE && bot.coins + amount >= ACTIONS.coup.cost - 3) v += 1.5;
+  return v;
+}
+
+/** The Rival Court: average keep value of a card I cannot see, by card counting. */
+function unseenKeep(g: Game, bot: Player): number {
+  const court = courtRoles(g);
+  const left: Partial<Record<Role, number>> = {};
+  for (const r of court) left[r] = COPIES_PER_ROLE;
+  for (const c of liveCards(bot)) left[c.role] = (left[c.role] ?? 0) - 1;
+  for (const p of g.players) for (const c of p.cards) if (c.revealed) left[c.role] = (left[c.role] ?? 0) - 1;
+  let n = 0;
+  let sum = 0;
+  for (const r of court) {
+    const k = Math.max(0, left[r] ?? 0);
+    n += k;
+    sum += k * KEEP_VALUE[r];
+  }
+  return n ? sum / n : 3;
+}
+
+function lostCards(g: Game): number {
+  return g.players.reduce((n, p) => n + p.cards.filter((c) => c.revealed).length, 0);
+}
+
 /** What an action is worth to the one taking it once it actually resolves. */
 function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | null {
   switch (action) {
@@ -497,6 +614,7 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
     case "plunder": {
       const amount = Math.min(STEAL_AMOUNT[action]!, t?.coins ?? 0);
       if (!t || amount === 0) return null;
+      if (isRivalCourt(g)) return theft(g, bot, t, amount);
       let v = amount * (1 + rivalry(g)) + reach(g, bot, amount);
       // Keeps them from affording a Coup next turn, at whatever a Coup costs them.
       const coup = costOf(g, "coup", t);
@@ -520,6 +638,47 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
       // Four cards to choose from beat two.
       const weakness = liveCards(bot).reduce((s, c) => s + Math.max(0, 4 - KEEP_VALUE[c.role]), 0);
       return 1.2 + 0.7 * weakness;
+    }
+    // ---- The Rival Court ----
+    case "collect": {
+      const amount = collectAmount(lostCards(g));
+      return amount + reach(g, bot, amount);
+    }
+    case "waylay": {
+      const amount = waylayAmount(t?.coins ?? 0);
+      if (!t || amount === 0) return null;
+      return theft(g, bot, t, amount);
+    }
+    case "poison": {
+      if (!t || isPoisoned(g, t.id)) return null;
+      // A purse that can pay the antidote is drained; one that cannot loses a card. Either way it
+      // lands a full turn later, by which time the target may be gone.
+      if (t.coins >= ANTIDOTE_PRICE) {
+        let v = ANTIDOTE_PRICE * rivalry(g) + 0.5;
+        if (t.coins >= ACTIONS.coup.cost && t.coins - ANTIDOTE_PRICE < ACTIONS.coup.cost) v += 2.5;
+        if (ransomable(g, t) && t.coins - ANTIDOTE_PRICE < RANSOM_PRICE) v += 1;
+        return v;
+      }
+      return 0.8 * (0.55 * killValue(g, t) + 1.5 + (ACTIONS.coup.cost - ACTIONS.poison.cost));
+    }
+    case "masquerade": {
+      if (!t) return null;
+      // Give my weakest card for one of theirs: a better card on average, plus what I learn of
+      // their hand and the story of theirs I spoil. They learn one of mine in return.
+      const gives = KEEP_VALUE[bot.cards[leastValuableCard(g, bot)]?.role ?? "envoy"];
+      const known = privateNotes(g, bot).filter((n) => n.subject === t.id);
+      const k = liveCards(t).length;
+      const expect = (known.reduce((s, n) => s + KEEP_VALUE[n.role], 0) + (k - known.length) * unseenKeep(g, bot)) / Math.max(1, k);
+      const story = storyRoles(g, t).length ? 0.6 * share(g) : 0;
+      return 0.3 + 0.7 * Math.max(-1, expect - gives) + 0.5 + story;
+    }
+    case "masqueradeCourt": {
+      // Give my weakest card to the Court for one drawn blind: worth it when my hand is poor, and
+      // the way out of a hand that cannot do anything (no Exchange when the Changeling holds the Whisper).
+      const gives = KEEP_VALUE[bot.cards[leastValuableCard(g, bot)]?.role ?? "envoy"];
+      const gain = unseenKeep(g, bot) - gives;
+      const stuck = liveCards(bot).every((c) => c.role === "changeling" || KEEP_VALUE[c.role] <= 3) ? 0.6 : 0;
+      return 0.3 + 0.9 * Math.max(-1, gain) + stuck;
     }
   }
 }
@@ -547,7 +706,9 @@ function worth(g: Game, bot: Player, action: ActionType, t?: Player): number | n
   if (v === null) return null;
   const open = openChance(g, bot, action, t);
   const cost = costOf(g, action, bot);
-  if (!refundIfBlocked(g, action)) return open * v - cost;
+  // The Rival Court: a ransomed Coup still costs its target the Ransom.
+  const turnedAway = action === "coup" && t && ransomable(g, t) ? RANSOM_PRICE * rivalry(g) : 0;
+  if (!refundIfBlocked(g, action)) return open * v + (1 - open) * turnedAway - cost;
   // Refunded when blocked: the cost is only paid when it lands. A block is sometimes a bluff I
   // can break; a block that stands loses me the turn, but if I can Coup anyway the kill is only
   // put off.
@@ -599,6 +760,19 @@ function harm(g: Game, bot: Player, act: Act, cards = liveCards(bot).length): nu
     case "exchange":
     case "grandExchange":
       return rivalry(g);
+    // ---- The Rival Court ----
+    case "waylay":
+      return mine ? waylayAmount(bot.coins) * (1 + rivalry(g)) : 0;
+    case "poison":
+      // Paying the antidote if I can afford it, a card if not.
+      if (!mine) return 0;
+      return bot.coins >= ANTIDOTE_PRICE ? Math.min(ANTIDOTE_PRICE + 0.5, ownLoss(cards)) : ownLoss(cards);
+    case "masquerade":
+      return mine ? 1.2 : 0.3 * rivalry(g);
+    case "masqueradeCourt":
+      return 0.5 * rivalry(g);
+    case "collect":
+      return collectAmount(lostCards(g)) * rivalry(g);
     default:
       return 0;
   }
@@ -637,6 +811,11 @@ export function chooseMove(g: Game, bot: Player): Move {
     }
     case "loseInfluence":
       return { type: "reveal", cardIndex: leastValuableCard(g, bot) };
+    case "antidote":
+      return chooseAntidote(g, bot);
+    case "masquerade":
+      // Hand over the card I would miss least.
+      return { type: "give", cardIndex: leastValuableCard(g, bot) };
     case "exchange": {
       // Twins: two of a kind may be worth keeping as a pair.
       if (plays(g, "twins") && ph.keepCount === 2) return { type: "exchange", keep: chooseKeepPair(ph.options, (r) => keepValue(g, bot, r)) };
@@ -654,12 +833,34 @@ export function chooseMove(g: Game, bot: Player): Move {
   return { type: "pass" };
 }
 
+/**
+ * The Rival Court. Poisoned at the start of my turn: pay for the antidote unless the coins are
+ * worth more to me than the card, which is almost never.
+ */
+function chooseAntidote(g: Game, bot: Player): Move {
+  if (bot.coins < ANTIDOTE_PRICE) return { type: "antidote", pay: false };
+  let cost = ANTIDOTE_PRICE;
+  // Paying would put a Coup I can almost afford out of reach.
+  if (bot.coins >= ACTIONS.coup.cost && bot.coins - ANTIDOTE_PRICE < ACTIONS.coup.cost) cost += 2;
+  // Paying would leave me unable to ransom a Coup that someone can already afford.
+  const threat = opponents(g, bot).some((f) => f.coins >= ACTIONS.coup.cost);
+  if (ransomable(g, bot) && bot.coins - ANTIDOTE_PRICE < RANSOM_PRICE && threat && hasRole(bot, "castellan")) cost += 3;
+  const lose = ownLoss(liveCards(bot).length);
+  return pick(
+    [
+      { move: { type: "antidote", pay: true }, ev: -cost },
+      { move: { type: "antidote", pay: false }, ev: -lose },
+    ],
+    TUNE.responseTemp,
+  );
+}
+
 /** My turn: weigh every action against every target, bluffs included. */
 function chooseAction(g: Game, bot: Player): Move {
   const options: Option[] = [];
   for (const action of availableActions(g, bot)) {
     const info = ACTIONS[action];
-    for (const t of info.needsTarget ? opponents(g, bot) : [undefined]) {
+    for (const t of info.needsTarget ? validTargets(g, bot, action) : [undefined]) {
       const w = worth(g, bot, action, t);
       if (w === null) continue;
       let ev = w;
@@ -712,12 +913,14 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
     const pairBlock = !!pairBlockOf(g, act.type);
     const held = blockers.find((r) => backs(bot, r, pairBlock));
     const risk = Math.min(...blockers.map((r) => challengeRisk(g, bot, r, act, pairBlock)));
+    // The Rival Court: a Ransom is paid when it stands, true or not; other blocks are free.
+    const price = act.type === "coup" && isRivalCourt(g) ? RANSOM_PRICE : 0;
     if (held) {
-      options.push({ move: { type: "block", role: held }, ev: risk * 0.5 * foeLoss(g, actor) });
+      options.push({ move: { type: "block", role: held }, ev: risk * 0.5 * foeLoss(g, actor) - price });
     } else if (risk < 1) {
       const caught = backfire + bountyLoss(g, bot);
       // A bluffed Bulwark risks both cards at once: it is very rarely worth it.
-      const ev = -risk * caught * TUNE.caution - 0.5 * reluctance(bot) - (pairBlock ? 3 * PAIR_RELUCTANCE : 0);
+      const ev = -(1 - risk) * price - risk * caught * TUNE.caution - 0.5 * reluctance(bot) - (pairBlock ? 3 * PAIR_RELUCTANCE : 0);
       options.push({ move: { type: "block", role: blockers[0] }, ev });
     }
   }
@@ -739,11 +942,13 @@ function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respon
     // My action goes ahead after all (against a purse any bounty has already been taken from).
     let target = g.players.find((x) => x.id === act.targetId);
     if (target?.id === blocker.id && bountyFor(g)) target = { ...target, coins: Math.max(0, target.coins - bountyFor(g)) };
-    win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (KILLS.includes(act.type) ? 0.5 : 1);
+    win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (kills(g, act) ? 0.5 : 1);
     // If the block stands I get the cost back; if I break it, the cost stays spent.
     if (refundIfBlocked(g, act.type)) win -= costOf(g, act.type, bot);
   }
-  const ev = p * win - (1 - p) * ownLoss(liveCards(bot).length) * TUNE.caution + doubt(bot) + TUNE.zeal * crowd(g);
+  let ev = p * win - (1 - p) * ownLoss(liveCards(bot).length) * TUNE.caution + doubt(bot) + TUNE.zeal * crowd(g);
+  // The Rival Court: a Castellan who keeps ransoming my Coups can only be beaten by calling it.
+  if (act.type === "coup" && act.actorId === bot.id) ev += 0.6 * Math.max(0, (dossierOf(g, blocker.id).stood.castellan ?? 0) - 1);
   return pick(
     [
       { move: { type: "pass" }, ev: 0 },

@@ -77,7 +77,7 @@ export function TopBar({ view, inGame, onLeave }: { view: GameView; inGame: bool
         )}
         <SoundToggle />
       </div>
-      {refOpen && <ReferenceSheet variant={view.variant} onClose={() => setRefOpen(false)} />}
+      {refOpen && <ReferenceSheet variant={view.variant} court={view.court} onClose={() => setRefOpen(false)} />}
       {confirmLeave && onLeave && (
         <div className="modal-backdrop" onClick={() => setConfirmLeave(false)}>
           <div className="modal leave-confirm" role="dialog" aria-modal="true" aria-labelledby="leave-title" onClick={(e) => e.stopPropagation()}>

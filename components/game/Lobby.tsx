@@ -6,6 +6,9 @@ import { variantOf } from "@/lib/variant";
 import type { GameView } from "@/lib/view";
 import type { Send } from "./shared";
 import { VariantPicker, VariantRules } from "./VariantPicker";
+import { CourtPicker } from "./variants/CourtPicker";
+import { courtRoles } from "@/lib/rules";
+import { isRivalCourt } from "@/lib/variants/rivalCourt";
 
 const NAME_KEY = "treason:name";
 
@@ -219,6 +222,8 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
           </>
         )}
       </section>
+
+      {isRivalCourt(view) && <CourtPicker court={courtRoles(view)} isHost={isHost} send={send} busy={busy} />}
 
       <div className="lobby-actions">
         {isHost ? (

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CardFace } from "@/components/cards";
 import { createGameReq, joinGameReq, saveSeat } from "@/lib/client";
 import { ALL_ROLES } from "@/lib/roles";
+import { CLASSIC_COURT, RIVAL_COURT } from "@/lib/variants/rivalCourt";
 import { VariantPicker, useChosenVariant } from "@/components/game/VariantPicker";
 import { rememberName, useRememberedName } from "@/components/game/Lobby";
 
@@ -88,13 +89,30 @@ export default function Home() {
         <p className="tagline">Bluff, bribe and betray your way to sole power.</p>
       </header>
 
-      <div className="fan" role="group" aria-label="The five characters">
-        {ALL_ROLES.map((r, i) => (
-          <div key={r} className="fan-card" tabIndex={0} style={{ ["--i" as string]: i - 2, ["--n" as string]: i }}>
-            <CardFace role={r} />
-          </div>
-        ))}
-      </div>
+      {variant === "rival-court" ? (
+        // The Rival Court: the classics and, below them, the rivals who may take their seats.
+        <div className="fans" role="group" aria-label="The ten characters: five classics and their five rivals">
+          {[CLASSIC_COURT, RIVAL_COURT].map((row, k) => (
+            <div key={k} className={`fan${k ? " fan-rivals" : ""}`}>
+              <span className="fan-label">{k ? "and their rivals" : "The classics"}</span>
+              {row.map((r, i) => (
+                <div key={r} className="fan-card" tabIndex={0} style={{ ["--i" as string]: i - 2, ["--n" as string]: i + 5 * k }}>
+                  <CardFace role={r} />
+                </div>
+              ))}
+            </div>
+          ))}
+          <p className="fan-note">Each game seats five: the host picks the classic or the rival for each seat.</p>
+        </div>
+      ) : (
+        <div className="fan" role="group" aria-label="The five characters">
+          {ALL_ROLES.map((r, i) => (
+            <div key={r} className="fan-card" tabIndex={0} style={{ ["--i" as string]: i - 2, ["--n" as string]: i }}>
+              <CardFace role={r} />
+            </div>
+          ))}
+        </div>
+      )}
 
       <form
         className="panel home-form"

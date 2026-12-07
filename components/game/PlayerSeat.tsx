@@ -1,7 +1,10 @@
 "use client";
 import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
+import { Coins } from "@/components/Coins";
+import type { Role } from "@/lib/roles";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { KnownCard, PoisonBadge } from "./variants/RivalCourt";
 import { ClaimedRow } from "./variants/Bounty";
 import { SealedPurse } from "./variants/SealMark";
 
@@ -68,6 +71,7 @@ export function PlayerSeat({
   role,
   dimmed = false,
   variant,
+  known,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -85,6 +89,8 @@ export function PlayerSeat({
   dimmed?: boolean;
   /** The game's variant (GameView.variant): Sealed / Costly Coups price the purse and show seals. */
   variant?: GameView["variant"];
+  /** The Rival Court: cards of theirs you privately know (you handed them over), by card index. */
+  known?: Map<number, Role>;
 }) {
   const content = (
     <>
@@ -104,6 +110,7 @@ export function PlayerSeat({
             {p.isBot && <span className="badge bot">bot</span>}
             {isHost && <span className="badge">host</span>}
             {!p.alive && <span className="badge danger">{p.left ? "left" : "exiled"}</span>}
+            {p.poisoned && p.alive && <PoisonBadge />}
             {waiting && (
               <span className="seat-deciding" aria-label="deciding">
                 <i />
@@ -118,9 +125,11 @@ export function PlayerSeat({
       <div className="seat-hand">
         <SealedPurse p={p} variant={variant} size="sm" />
         <div className="seat-cards">
-          {p.cards.map((c, i) => (
-            <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />
-          ))}
+          {p.cards.map((c, i) => {
+            const k = !c.revealed && !c.role ? known?.get(i) : undefined;
+            if (k) return <KnownCard key={i} role={k} />;
+            return <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />;
+          })}
         </div>
       </div>
       {targetable && <span className="seat-target-cue">Choose</span>}
@@ -134,6 +143,7 @@ export function PlayerSeat({
     waiting && "waiting",
     role && `role-${role}`,
     dimmed && "dimmed",
+    p.poisoned && p.alive && "is-poisoned",
   ]
     .filter(Boolean)
     .join(" ");

@@ -3,6 +3,7 @@ import type { Role } from "@/lib/roles";
 import { roleInfo } from "@/lib/rules";
 import { CardVariant } from "./CardVariant";
 import { PAIR_CARD_TEXT, playsTwins } from "@/lib/variants/twins";
+import { CardTextContext } from "./CardText";
 import { PORTRAITS } from "./portraits";
 
 /** Small heater-shield glyph, drawn in currentColor. */
@@ -77,7 +78,8 @@ function FrameOrnaments() {
 export function CardFace({ role, dim = false, variant: given }: { role: Role; dim?: boolean; variant?: string }) {
   const fromContext = useContext(CardVariant);
   const variant = given ?? fromContext;
-  const r = roleInfo({ variant }, role);
+  // A variant may word the rules differently (see CardText.tsx).
+  const r = { ...roleInfo({ variant }, role), ...(useContext(CardTextContext)?.(role) ?? {}) };
   const Portrait = PORTRAITS[role];
   // Twins: the card also grants its pair power (read out, not printed).
   const rules = [r.action, r.block, playsTwins({ variant }) ? PAIR_CARD_TEXT[role] : undefined].filter(Boolean).join(" ");
@@ -86,6 +88,7 @@ export function CardFace({ role, dim = false, variant: given }: { role: Role; di
     <div
       className={`cardface${dim ? " dim" : ""}`}
       data-role={role}
+      data-long={r.name.length > 8 ? "" : undefined}
       role="img"
       aria-label={`${r.name}, ${r.epithet}. ${rules}`}
       style={{ ["--role"]: r.color, ["--role-accent"]: r.accent } as CSSProperties}

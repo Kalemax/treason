@@ -659,3 +659,14 @@ button.pcard:focus-visible {
   left: -50%;
   top: -20%;
 }
+
+/* ---------- The Rival Court ---------- */
+
+/* Ten-letter names (Castellan, Changeling) on a small card. */
+@container (max-width: 129px) {
+  .cardface[data-long] .cf-name {
+    font-size: 10.2cqi;
+    letter-spacing: 0;
+    text-indent: 0;
+  }
+}

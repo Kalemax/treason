@@ -7,6 +7,7 @@ import { GameEffects } from "@/components/game/GameEffects";
 import { JoinHere, Lobby } from "@/components/game/Lobby";
 import { Table } from "@/components/game/Table";
 import { TopBar } from "@/components/game/TopBar";
+import { RivalCardText } from "@/components/game/variants/RivalCourt";
 import { DEMO_FLASH, DEMO_PAIR_FLASH, LOBBY_FIXTURES, TABLE_FIXTURES } from "@/lib/devFixtures";
 import type { Move } from "@/lib/engine";
 
@@ -35,6 +36,7 @@ export function DevTable({ state, flash, bare }: { state: string; flash: number;
   const send = (m: Move) => setLast(JSON.stringify(m));
   return (
     <CardVariant value={view.variant}>
+    <RivalCardText view={view}>
       <main className="game">
         <TopBar view={view} inGame />
         <GameEffects view={view} />
@@ -42,6 +44,7 @@ export function DevTable({ state, flash, bare }: { state: string; flash: number;
         <Table view={view} me={me} send={send} busy={false} />
         {!bare && <DevNav base="/dev/table" keys={TABLE_FIXTURES} current={state} last={last} />}
       </main>
+    </RivalCardText>
     </CardVariant>
   );
 }
