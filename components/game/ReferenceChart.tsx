@@ -5,6 +5,7 @@ import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { variantOf, type VariantId } from "@/lib/variant";
 import { shadeReferenceEffect } from "@/lib/variants/shade";
 import { bountyFor } from "@/lib/variants/bounty";
+import { coupEntry } from "@/lib/variants/coups";
 
 interface Entry {
   role?: Role;
@@ -101,7 +102,7 @@ export function ReferenceChart({ variant }: { variant: VariantId }) {
       <h3 className="ref-group">Anyone may</h3>
       <ul className="ref-list">
         {GENERAL.map((e) => (
-          <Row key={e.action} e={e} />
+          <Row key={e.action} e={e.action === "Coup" ? { ...e, ...coupEntry({ variant }) } : e} />
         ))}
       </ul>
       {bountyFor({ variant }) > 0 && (

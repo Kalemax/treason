@@ -4,13 +4,16 @@
 //
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
+//   npm run smoke -- http://localhost:3111 3 sealed-coups      (in that variant; default base)
 import type { Move } from "../lib/engine";
+import { costOf } from "../lib/rules";
+import { hasSealRule } from "../lib/variants/coups";
 import type { GameView } from "../lib/view";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
 const bots = Number(process.argv[3] ?? 2);
 /** Optional rule set (lib/variant.ts), e.g. `npm run smoke -- http://localhost:3111 3 bounty`. */
-const variant = process.argv[4];
+const variant = process.argv[4] ?? "base";
 
 async function call<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const res = await fetch(base + path, {
@@ -33,6 +36,12 @@ function myMove(v: GameView): Move | null {
   switch (ph.type) {
     case "action": {
       if (v.currentPlayerId !== me.id || !v.you?.actions.length) return null;
+      // Sealed / Costly Coups: the server may only offer a Coup the seat can pay for at its own price.
+      if (hasSealRule(v)) {
+        if (typeof me.seals !== "number") throw new Error("view is missing seals");
+        if (v.you.actions.includes("coup") && me.coins < costOf(v, "coup", me))
+          throw new Error(`Coup offered at ${me.coins} coins but it costs ${costOf(v, "coup", me)}`);
+      }
       const action = any(v.you.actions);
       const foes = v.players.filter((p) => p.alive && p.id !== me.id);
       return { type: "action", action, targetId: any(foes).id };
@@ -60,11 +69,12 @@ function myMove(v: GameView): Move | null {
 }
 
 async function main() {
-  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke", ...(variant ? { variant } : {}) });
+  const seat = await call<{ code: string; token: string }>("/api/games", undefined, { name: "Smoke", variant });
   const act = (move: Move) => call<GameView>(`/api/games/${seat.code}/act`, seat.token, move);
   for (let i = 0; i < bots; i++) await act({ type: "addBot" });
   let v = await act({ type: "start" });
-  console.log(`game ${seat.code}: ${v.players.map((p) => p.name).join(", ")}`);
+  if (v.variant !== variant) throw new Error(`asked for ${variant}, got ${v.variant}`);
+  console.log(`game ${seat.code} (${v.variant}): ${v.players.map((p) => p.name).join(", ")}`);
 
   const deadline = Date.now() + 15 * 60_000;
   let moves = 0;
@@ -83,6 +93,11 @@ async function main() {
     if (!("unchanged" in next)) v = next;
   }
   for (const e of v.log) if (e.id > lastLog) console.log(`  ${e.text}`);
+  if (hasSealRule(v)) {
+    const coups = v.log.filter((e) => /launches a Coup/.test(e.text));
+    const sealed = coups.filter((e) => /breaks their seal/.test(e.text)).length;
+    console.log(`coups: ${coups.length} (${sealed} sealed at 7, ${coups.length - sealed} at 10)`);
+  }
   const winner = v.players.find((p) => p.id === (v.phase as { winnerId: string }).winnerId)!;
   if (v.variant === "bounty") {
     // Every seat carries its public claims row, and exposed bluffs pay out.

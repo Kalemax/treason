@@ -3,6 +3,7 @@ import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type
 import { plays, variantOf, type VariantId } from "./variant";
 import type { ActionType, Role } from "./roles";
 import { claimsOnShow, type ShownClaim } from "./variants/bounty";
+import { hasSealRule, sealsOf } from "./variants/coups";
 
 export interface PublicCard {
   role: Role | null; // null = face down and not yours
@@ -24,6 +25,8 @@ export interface PublicPlayer {
    * anyone watching could keep the same tally; it is the only part of the table memory sent out.
    */
   claimed?: ShownClaim[];
+  /** Sealed / Costly Coups only: unbroken Coup seals (public). See lib/variants/coups.ts. */
+  seals?: number;
 }
 
 export type PublicPhase =
@@ -72,6 +75,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       isBot: !!p.isBot,
       ...(p.left ? { left: true } : {}),
       ...(plays(g, "bounty") ? { claimed: g.phase.type === "lobby" ? [] : claimsOnShow(g.dossiers?.[p.id]) } : {}),
+      ...(hasSealRule(g) ? { seals: sealsOf(p) } : {}),
       alive: g.phase.type === "lobby" ? true : isAlive(p),
       cards: p.cards.map((c) => ({
         // Everyone sees all cards once the game is over.

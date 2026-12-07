@@ -11,7 +11,7 @@ import { ACTIONS, MUST_COUP_AT } from "@/lib/roles";
    animation only appears after a client-side update, never on mount.
    ===================================================================== */
 
-/** Coins needed to launch a Coup (7) and the count that forces one (10). */
+/** Coins needed to launch a Coup (7; a player's own price in Sealed / Costly Coups) and the count that forces one (10). */
 const COUP_COST = ACTIONS.coup.cost;
 
 /** Gradient stop helper: lets stops use theme tokens and color-mix(). */
@@ -354,12 +354,21 @@ function useCoinChange(n: number): Change | null {
 }
 
 /** A player's treasury: a little pile of coins plus the count. */
-export function Coins({ n, size = "md" }: { n: number; size?: "sm" | "md" | "lg" }) {
+export function Coins({
+  n,
+  size = "md",
+  coupAt = COUP_COST,
+}: {
+  n: number;
+  size?: "sm" | "md" | "lg";
+  /** What a Coup costs this player (costOf(view, "coup", player)); the purse glows from there. */
+  coupAt?: number;
+}) {
   const change = useCoinChange(n);
   const delta = change ? change.to - change.from : 0;
-  const tier = n >= MUST_COUP_AT ? " coins-must" : n >= COUP_COST ? " coins-armed" : "";
+  const tier = n >= MUST_COUP_AT ? " coins-must" : n >= coupAt ? " coins-armed" : "";
   const label = `${n} coin${n === 1 ? "" : "s"}${
-    n >= MUST_COUP_AT ? ", must launch a Coup" : n >= COUP_COST ? ", enough for a Coup" : ""
+    n >= MUST_COUP_AT ? ", must launch a Coup" : n >= coupAt ? ", enough for a Coup" : ""
   }`;
   return (
     <div

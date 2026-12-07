@@ -23,6 +23,7 @@ import {
   type Dossier,
 } from "./dossier";
 import { isVariantId, type VariantId } from "./variant";
+import { breakSeal, dealSeals, hasSealRule } from "./variants/coups";
 import { actionsInPlay, blockersOf, costOf, courtRoles } from "./rules";
 import { refundIfBlocked, spoilsFor } from "./variants/shade";
 import { bountyFor, bountySplit, bountyText } from "./variants/bounty";
@@ -51,6 +52,8 @@ export interface Player {
   persona?: Persona;
   /** Walked out of a game in progress: exiled, and never waited on again. */
   left?: boolean;
+  /** Sealed / Costly Coups: unbroken Coup seals (public). Missing = none, or no seal rule. */
+  seals?: number;
 }
 
 /** A card shown publicly to prove a claim, before it is shuffled back into the Court. */
@@ -334,6 +337,7 @@ function startGame(g: Game) {
   for (const p of g.players) {
     delete p.left;
     p.coins = STARTING_COINS;
+    dealSeals(g, p);
     p.cards = [
       { role: deck.pop()!, revealed: false },
       { role: deck.pop()!, revealed: false },
@@ -441,6 +445,7 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
   if (!info) throw new GameError("Unknown action");
   if (!availableActions(g, me).includes(type)) {
     if (me.coins >= MUST_COUP_AT) throw new GameError(`With ${MUST_COUP_AT}+ coins you must Coup`);
+    if (type === "coup" && hasSealRule(g)) throw new GameError(`A Coup costs you ${costOf(g, type, me)} coins`);
     throw new GameError("You can't afford that");
   }
 
@@ -454,12 +459,16 @@ function declareAction(g: Game, me: Player, type: ActionType, targetId?: string)
 
   const cost = costOf(g, type, me);
   me.coins -= cost;
+  // Sealed Coups: a Coup at the sealed price breaks one of the actor's seals.
+  const sealed = type === "coup" && breakSeal(g, me);
 
   const t = target?.name;
   const desc: Record<ActionType, string> = {
     income: `${me.name} takes Income (+1).`,
     foreignAid: `${me.name} attempts Foreign Aid.`,
-    coup: `${me.name} pays 7 and launches a Coup against ${t}.`,
+    coup: sealed
+      ? `${me.name} breaks their seal, pays ${cost} and launches a Coup against ${t}.`
+      : `${me.name} pays ${cost} and launches a Coup against ${t}.`,
     tax: `${me.name} claims Magnate to collect Tax.`,
     assassinate: `${me.name} claims Shade and pays 3 to assassinate ${t}.`,
     steal: `${me.name} claims Corsair to steal from ${t}.`,

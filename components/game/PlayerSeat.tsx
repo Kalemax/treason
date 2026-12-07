@@ -1,9 +1,9 @@
 "use client";
 import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
-import { Coins } from "@/components/Coins";
 import type { GameView, PublicPlayer } from "@/lib/view";
 import { ClaimedRow } from "./variants/Bounty";
+import { SealedPurse } from "./variants/SealMark";
 
 /** What a player is doing in the pending action, if anything. */
 export type SeatRole = "acting" | "targeted" | "blocking" | "challenging" | "losing" | "winner";
@@ -67,6 +67,7 @@ export function PlayerSeat({
   index = 0,
   role,
   dimmed = false,
+  variant,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -82,6 +83,8 @@ export function PlayerSeat({
   role?: SeatRole;
   /** Fade the seat back (e.g. not a legal target). */
   dimmed?: boolean;
+  /** The game's variant (GameView.variant): Sealed / Costly Coups price the purse and show seals. */
+  variant?: GameView["variant"];
 }) {
   const content = (
     <>
@@ -113,7 +116,7 @@ export function PlayerSeat({
       </div>
       <ClaimedRow p={p} />
       <div className="seat-hand">
-        <Coins n={p.coins} size="sm" />
+        <SealedPurse p={p} variant={variant} size="sm" />
         <div className="seat-cards">
           {p.cards.map((c, i) => (
             <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />
