@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/cards";
 import { Coins } from "@/components/Coins";
 import type { GameView, PublicPlayer } from "@/lib/view";
+import { ClaimedRow } from "./variants/Bounty";
 
 /** What a player is doing in the pending action, if anything. */
 export type SeatRole = "acting" | "targeted" | "blocking" | "challenging" | "losing" | "winner";
@@ -110,6 +111,7 @@ export function PlayerSeat({
           </div>
         </div>
       </div>
+      <ClaimedRow p={p} />
       <div className="seat-hand">
         <Coins n={p.coins} size="sm" />
         <div className="seat-cards">

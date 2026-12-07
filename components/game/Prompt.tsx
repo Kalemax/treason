@@ -9,6 +9,7 @@ import { refundIfBlocked, takesSpoils } from "@/lib/variants/shade";
 import { ActionPicker, GeneralIcon } from "./ActionPicker";
 import { ExchangePicker } from "./ExchangePicker";
 import { playerName, roleStyle, type Send } from "./shared";
+import { ChallengeBounty } from "./variants/Bounty";
 
 /** Three gently pulsing dots: someone is thinking. */
 function Dots() {
@@ -223,6 +224,7 @@ export function Prompt({
                       <path d="M4 4l12 12M16 4 4 16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
                     </svg>
                     Challenge
+                    <ChallengeBounty view={view} />
                   </button>
                 )}
                 {you.blockOptions.length > 0 && (
@@ -286,6 +288,7 @@ export function Prompt({
                     <path d="M4 4l12 12M16 4 4 16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
                   </svg>
                   Challenge
+                  <ChallengeBounty view={view} />
                 </button>
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
                   Allow block

@@ -51,7 +51,7 @@ export const VARIANTS: Record<VariantId, Variant> = {
     name: "Bounty",
     blurb: "Exposing a bluff pays; everyone's claims are on show.",
     rules: [
-      "Expose a bluff and collect a bounty of 2 coins: from the liar's purse as far as it goes, the Treasury paying the rest.",
+      "Expose a bluff and collect a bounty of 3 coins: from the liar's purse as far as it goes, the Treasury paying the rest.",
       "Claims on show: each seat lists the characters that player has claimed since their hand last changed.",
     ],
   },

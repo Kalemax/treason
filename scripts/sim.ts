@@ -7,10 +7,16 @@
 //   npm run sim -- 500 variant=sharper-shade   every table plays that rule set (lib/variant.ts)
 import { ACTIONS, type ActionType, type Role } from "../lib/roles";
 import { addBot, applyMove, createGame, isAlive, type Game, type Move, type Player } from "../lib/engine";
-import { chooseMove, fallbackMove, pendingBots, suspicion, trustIn, trustInBlock } from "../lib/bots";
+import { challengeRisk, chooseMove, fallbackMove, pendingBots, suspicion, trustIn, trustInBlock } from "../lib/bots";
 import { isVariantId, type VariantId } from "../lib/variant";
 import { refundIfBlocked, takesSpoils } from "../lib/variants/shade";
+import { viewFor } from "../lib/view";
+import { BOUNTY_RE, charactersNeeded } from "../lib/variants/bounty";
 import { legacyMove } from "./legacyBot";
+
+const VARIANT_ARG = process.argv.find((a) => a.startsWith("variant="))?.slice(8) ?? "base";
+if (!isVariantId(VARIANT_ARG)) throw new Error(`Unknown variant: ${VARIANT_ARG}`);
+const VARIANT: VariantId = VARIANT_ARG;
 
 type Brain = (g: Game, p: Player) => Move;
 
@@ -18,10 +24,24 @@ const liveCards = (p: Player) => p.cards.filter((c) => !c.revealed);
 const hasRole = (p: Player, r: Role) => liveCards(p).some((c) => c.role === r);
 
 /**
+ * Bounty games: would a person watching the seats call this claim? True when it is new to the
+ * claimant's "claimed" row and would leave the row naming more characters than face-down cards.
+ * Reads only what the client is sent (viewFor), as a human at the table would.
+ */
+function rowGivesAway(g: Game, me: Player, claimantId: string, roles: Role[]): boolean {
+  const seat = viewFor(g, me.id).players.find((p) => p.id === claimantId)!;
+  if (!seat.claimed) return false;
+  // A claim they have made before is no news; a new one that overflows the row is.
+  if (seat.claimed.some((c) => c.roles.join() === roles.join())) return false;
+  return charactersNeeded([...seat.claimed, { roles, times: 1 }]) > seat.cards.filter((c) => !c.revealed).length;
+}
+
+/**
  * A stand-in for a person: takes a character action most turns, lying about `bluffRate` of the
  * time, and never challenges. Used to see how bots treat honest and dishonest claims alike.
+ * With `reads`, it challenges exactly when the claimed row (Bounty games) gives the claimant away.
  */
-function probe(bluffRate: number): Brain {
+function probe(bluffRate: number, reads = false): Brain {
   return (g, me) => {
     const ph = g.phase;
     if (ph.type === "action") {
@@ -36,6 +56,12 @@ function probe(bluffRate: number): Brain {
       if (!pool.length) return { type: "action", action: Math.random() < 0.5 ? "income" : "foreignAid" };
       const a = pool[Math.floor(Math.random() * pool.length)];
       return { type: "action", action: a, ...(ACTIONS[a].needsTarget ? { targetId: target.id } : {}) };
+    }
+    if (reads && ph.type === "respondAction" && ph.challengeAllowed && ph.awaiting.includes(me.id)) {
+      if (rowGivesAway(g, me, ph.act.actorId, [ACTIONS[ph.act.type].claim!])) return { type: "challenge" };
+    }
+    if (reads && ph.type === "respondBlock" && ph.awaiting.includes(me.id)) {
+      if (rowGivesAway(g, me, ph.block.blockerId, ph.block.anyOf ?? [ph.block.role])) return { type: "challenge" };
     }
     if (ph.type === "respondAction") {
       // Blocks with the real card; bluffs a block as often as it bluffs anything else.
@@ -62,9 +88,6 @@ function blocksFor(g: Game, me: Player): Role[] {
 /** `npm run sim -- 2000 detail` splits claims by action. */
 const DETAIL = process.argv.includes("detail");
 const ONLY = process.argv.find((a) => a.startsWith("only="))?.slice(5);
-const VARIANT_ARG = process.argv.find((a) => a.startsWith("variant="))?.slice(8);
-if (VARIANT_ARG !== undefined && !isVariantId(VARIANT_ARG)) throw new Error(`Unknown variant: ${VARIANT_ARG}`);
-const VARIANT: VariantId = VARIANT_ARG ?? "base";
 
 interface Tally {
   games: number;
@@ -86,9 +109,17 @@ interface Tally {
   spoils: number;
   /** Bots' choice when both a Coup and an Assassinate could finish a target holding 3+ coins. */
   finisher: Record<string, number>;
+  /** Bounties paid: how many, and coins out of liars' purses vs from the Treasury. */
+  bounties: number;
+  bountyFromLiar: number;
+  bountyFromTreasury: number;
+  /** Bots' own claims: [claims, sum of the call chance they expected, times actually called], by kind. */
+  expect: Record<string, [number, number, number]>;
+  /** Challenges made, by who made them: [exposed a bluff, called the truth]. */
+  calls: Record<string, [number, number]>;
 }
 
-const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]), hits: {}, hitLosses: 0, spoils: 0, finisher: {} });
+const newTally = (): Tally => ({ games: 0, turns: 0, actions: {}, claims: {}, deaths: {}, wins: {}, seats: {}, stuck: 0, calib: Array.from({ length: 10 }, () => [0, 0] as [number, number]), calibBlock: Array.from({ length: 10 }, () => [0, 0] as [number, number]), hits: {}, hitLosses: 0, spoils: 0, finisher: {}, bounties: 0, bountyFromLiar: 0, bountyFromTreasury: 0, expect: {}, calls: {} });
 const bump = (o: Record<string, number>, k: string, by = 1) => (o[k] = (o[k] ?? 0) + by);
 
 function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
@@ -105,7 +136,7 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
   applyMove(g, g.hostId, { type: "start" });
   for (const k of order) bump(t.seats, k);
 
-  let open: { by: string; lie: number } | null = null;
+  let open: { by: string; lie: number; expect?: string } | null = null;
   // The assassination in progress: its target, and the log and card losses when it began.
   let hit: { targetId: string; logFrom: number; kills: number; lost: number } | null = null;
   const allLost = () => Object.values(t.deaths).reduce((a, b) => a + b, 0);
@@ -164,12 +195,37 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
       if (!roles.some((r) => hasRole(blocker, r))) b[1]++;
     }
     const blockRoles = ph.type === "respondAction" ? blocksFor(g, p) : [];
+    // What a bot expects the table to do about its own claim (see challengeRisk).
+    let expectKey: string | undefined;
+    if (kind === "bot" && move.type === "action" && ACTIONS[move.action].claim) {
+      const claim = ACTIONS[move.action].claim!;
+      expectKey = `action ${hasRole(p, claim) ? "honest" : "bluff"}`;
+      const e = (t.expect[expectKey] ??= [0, 0, 0]);
+      e[0]++;
+      e[1] += challengeRisk(g, p, claim);
+    } else if (kind === "bot" && move.type === "block" && ph.type === "respondAction") {
+      expectKey = `block ${blockRoles.some((r) => hasRole(p, r)) ? "honest" : "bluff"}`;
+      const e = (t.expect[expectKey] ??= [0, 0, 0]);
+      e[0]++;
+      e[1] += Math.min(...blockRoles.map((r) => challengeRisk(g, p, r, ph.act)));
+    }
+    const seqBefore = g.logSeq;
     const logBefore = g.logSeq;
     try {
       applyMove(g, p.id, move);
     } catch {
       move = fallbackMove(g, p);
       applyMove(g, p.id, move);
+    }
+    for (const e of g.log) {
+      if (e.id <= seqBefore) continue;
+      const m = BOUNTY_RE.exec(e.text);
+      if (!m) continue;
+      const total = Number(m[1]);
+      const fromLiar = m[2] !== undefined ? Number(m[2]) : m[3] ? 0 : total;
+      t.bounties++;
+      t.bountyFromLiar += fromLiar;
+      t.bountyFromTreasury += total - fromLiar;
     }
     const lost = g.players.reduce((n, x) => n + x.cards.filter((c) => c.revealed).length, 0) - lostBefore;
     if (lost > 0) {
@@ -205,7 +261,7 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
         const key = DETAIL ? `${kind} ${move.action}` : `${kind} action`;
         const c = (t.claims[key] ??= { made: [0, 0], called: [0, 0] });
         c.made[lie]++;
-        open = { by: key, lie };
+        open = { by: key, lie, expect: expectKey };
       }
     } else if (move.type === "block") {
       const lie = blockRoles.some((r) => hasRole(p, r)) ? 0 : 1;
@@ -213,9 +269,11 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
       const key = DETAIL && ph.type === "respondAction" ? `${kind} block ${ph.act.type}${last}` : `${kind} block`;
       const c = (t.claims[key] ??= { made: [0, 0], called: [0, 0] });
       c.made[lie]++;
-      open = { by: key, lie };
+      open = { by: key, lie, expect: expectKey };
     } else if (move.type === "challenge" && open) {
       t.claims[open.by].called[open.lie]++;
+      if (open.expect) t.expect[open.expect][2]++;
+      (t.calls[kind] ??= [0, 0])[open.lie ? 0 : 1]++;
       open = null;
     }
   }
@@ -234,6 +292,16 @@ function report(title: string, t: Tally) {
       `  ${who.padEnd(24)} claims ${String(total).padStart(6)}  bluffs ${pct(c.made[1], total).padStart(6)}   called when bluffing ${pct(c.called[1], c.made[1]).padStart(6)}   called when honest ${pct(c.called[0], c.made[0]).padStart(6)}`,
     );
   }
+  const calls = Object.entries(t.calls).sort();
+  if (calls.length)
+    console.log(`  challenges made: ${calls.map(([k, [right, wrong]]) => `${k} ${((right + wrong) / t.games).toFixed(2)}/game, ${pct(right, right + wrong)} right`).join("   ")}`);
+  const exp = Object.entries(t.expect).sort();
+  if (exp.length)
+    console.log(`  bots' own claims, expected vs actual call rate: ${exp.map(([k, [n, sum, hit]]) => `${k} ${pct(sum, n)} vs ${pct(hit, n)}`).join("   ")}`);
+  if (t.bounties)
+    console.log(
+      `  bounties: ${(t.bounties / t.games).toFixed(2)}/game, ${t.bountyFromLiar + t.bountyFromTreasury} coins: ${pct(t.bountyFromLiar, t.bountyFromLiar + t.bountyFromTreasury)} from liars, ${pct(t.bountyFromTreasury, t.bountyFromLiar + t.bountyFromTreasury)} from the Treasury`,
+    );
   const deaths = Object.values(t.deaths).reduce((a, b) => a + b, 0);
   console.log(`  cards lost to: ${Object.entries(t.deaths).map(([k, v]) => `${k} ${pct(v, deaths)}`).join(", ")}`);
   if (t.calib.some((b) => b[0]))
@@ -262,8 +330,16 @@ function report(title: string, t: Tally) {
 }
 
 const N = Number(process.argv[2]) || 2000;
-if (VARIANT !== "base") console.log(`Rule set: ${VARIANT}`);
-const brains: Record<string, Brain> = { bot: chooseMove, old: legacyMove, human30: probe(0.3), human60: probe(0.6), honest: probe(0) };
+const brains: Record<string, Brain> = {
+  bot: chooseMove,
+  old: legacyMove,
+  human30: probe(0.3),
+  human60: probe(0.6),
+  honest: probe(0),
+  // human30, but challenging whenever a seat's claimed row (Bounty games) gives the claimant away.
+  reader30: probe(0.3, true),
+};
+if (VARIANT !== "base") console.log(`Variant: ${VARIANT}`);
 
 for (const n of ONLY === "vs" ? [] : [2, 3, 4, 6]) {
   const t = newTally();
@@ -275,7 +351,7 @@ for (const n of ONLY === "self" ? [] : [2, 4]) {
   for (let i = 0; i < N; i++) play(["bot", ...Array(n - 1).fill("old")], brains, t);
   report(`1 new bot vs ${n - 1} old bot${n > 2 ? "s" : ""}`, t);
 }
-for (const who of ONLY === "self" ? [] : ["honest", "human30", "human60"]) {
+for (const who of ONLY === "self" ? [] : ["honest", "human30", ...(VARIANT === "bounty" ? ["reader30"] : []), "human60"]) {
   for (const n of [2, 4]) {
     const t = newTally();
     for (let i = 0; i < N; i++) play([who, ...Array(n - 1).fill("bot")], brains, t);
