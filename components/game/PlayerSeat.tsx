@@ -7,9 +7,12 @@ import type { GameView, PublicPlayer } from "@/lib/view";
 import { KnownCard, PoisonBadge } from "./variants/RivalCourt";
 import { ClaimedRow } from "./variants/Bounty";
 import { SealedPurse } from "./variants/SealMark";
+import { HouseChip } from "./variants/Houses";
+import { KnownMark } from "./variants/RoseThorn";
+import { rosesAndThorns } from "@/lib/variants/roseThorn";
 
 /** What a player is doing in the pending action, if anything. */
-export type SeatRole = "acting" | "targeted" | "blocking" | "challenging" | "losing" | "winner";
+export type SeatRole = "acting" | "targeted" | "questioned" | "blocking" | "challenging" | "losing" | "winner";
 
 /** Who is doing what right now, derived from the phase. Later entries win for the same player. */
 export function seatRoles(view: GameView): Record<string, SeatRole> {
@@ -19,6 +22,7 @@ export function seatRoles(view: GameView): Record<string, SeatRole> {
     out[phase.act.actorId] = "acting";
     if (phase.act.targetId) out[phase.act.targetId] = "targeted";
   }
+  if ((phase.type === "showCard" || phase.type === "examine") && phase.act.targetId) out[phase.act.targetId] = "questioned";
   if (phase.type === "respondBlock") out[phase.block.blockerId] = "blocking";
   if (phase.type === "challengeDefense") {
     if (phase.block) out[phase.block.blockerId] = "blocking";
@@ -53,6 +57,7 @@ export function SeatAvatar({ id, name }: { id: string; name: string }) {
 export const SEAT_ROLE_LABEL: Record<SeatRole, string> = {
   acting: "Acting",
   targeted: "Targeted",
+  questioned: "Questioned",
   blocking: "Blocking",
   challenging: "Challenging",
   losing: "Losing a card",
@@ -71,7 +76,9 @@ export function PlayerSeat({
   role,
   dimmed = false,
   variant,
+  shielded = false,
   known,
+  examined,
 }: {
   p: PublicPlayer;
   isTurn: boolean;
@@ -89,8 +96,15 @@ export function PlayerSeat({
   dimmed?: boolean;
   /** The game's variant (GameView.variant): Sealed / Costly Coups price the purse and show seals. */
   variant?: GameView["variant"];
-  /** The Rival Court: cards of theirs you privately know (you handed them over), by card index. */
+  /** Rose & Thorn: you are choosing a target and this player is protected by sharing your house. */
+  shielded?: boolean;
+  /**
+   * Face-down cards of theirs you privately know, by position. Yours alone. (The Rival Court: you
+   * handed them over in a Masquerade; Rose & Thorn: you saw them by Questioning.)
+   */
   known?: Map<number, Role>;
+  /** Rose & Thorn: the position of the card a Confessor is looking at right now, if it is one of theirs. */
+  examined?: number;
 }) {
   const content = (
     <>
@@ -101,7 +115,14 @@ export function PlayerSeat({
         </div>
       )}
       <div className="seat-plate">
-        <SeatAvatar id={p.id} name={p.name} />
+        {p.house ? (
+          <span className="seat-avatar-wrap">
+            <SeatAvatar id={p.id} name={p.name} />
+            <HouseChip house={p.house} compact />
+          </span>
+        ) : (
+          <SeatAvatar id={p.id} name={p.name} />
+        )}
         <div className="seat-id">
           <strong className="seat-name" title={p.name}>
             {p.name}
@@ -127,12 +148,21 @@ export function PlayerSeat({
         <div className="seat-cards">
           {p.cards.map((c, i) => {
             const k = !c.revealed && !c.role ? known?.get(i) : undefined;
-            if (k) return <KnownCard key={i} role={k} />;
-            return <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />;
+            const rt = rosesAndThorns({ variant });
+            if (k && !rt) return <KnownCard key={i} role={k} />;
+            if (!k && examined !== i) return <PlayingCard key={i} role={c.role} size="sm" lost={c.revealed} />;
+            // Rose & Thorn: a card I have seen, or the one being looked at.
+            return (
+              <span key={i} className={`seat-card${k ? " is-known" : ""}${examined === i ? " is-examined" : ""}`}>
+                <PlayingCard role={c.role} size="sm" lost={c.revealed} />
+                {k && <KnownMark role={k} />}
+              </span>
+            );
           })}
         </div>
       </div>
       {targetable && <span className="seat-target-cue">Choose</span>}
+      {shielded && <span className="seat-shield-cue">Same house</span>}
     </>
   );
   const cls = [
@@ -144,6 +174,8 @@ export function PlayerSeat({
     role && `role-${role}`,
     dimmed && "dimmed",
     p.poisoned && p.alive && "is-poisoned",
+    shielded && "shielded",
+    p.house && `house-${p.house}`,
   ]
     .filter(Boolean)
     .join(" ");

@@ -5,6 +5,7 @@ import type { ActionType, Role } from "./roles";
 import { costOf } from "./rules";
 import type { VariantId } from "./variant";
 import type { GameView, PublicCard, PublicPhase, PublicPlayer } from "./view";
+import { ROSE_THORN_FIXTURES } from "./variants/roseThornFixtures";
 
 const up = (role: Role): PublicCard => ({ role, revealed: false });
 const down: PublicCard = { role: null, revealed: false };
@@ -190,7 +191,7 @@ function rival(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
 }
 
 /** Every in-game state worth looking at. Keys are used as ?s=<key> on /dev/table. */
-export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> = {
+export const TABLE_FIXTURES: Record<string, { label: string; view: GameView; ui?: { targeting?: ActionType; naming?: string } }> = {
   myTurn: {
     label: "My turn (5 coins)",
     view: view({ type: "action" }, { you: { actions: ALL_ACTIONS.filter((a) => a !== "coup"), canChallenge: false, blockOptions: [] } }),
@@ -662,6 +663,7 @@ export const TABLE_FIXTURES: Record<string, { label: string; view: GameView }> =
       },
     ),
   },
+  ...ROSE_THORN_FIXTURES,
 };
 
 const lobbyPlayers = (n: number): PublicPlayer[] =>

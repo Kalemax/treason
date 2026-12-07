@@ -82,7 +82,9 @@ export function CardFace({ role, dim = false, variant: given }: { role: Role; di
   const r = { ...roleInfo({ variant }, role), ...(useContext(CardTextContext)?.(role) ?? {}) };
   const Portrait = PORTRAITS[role];
   // Twins: the card also grants its pair power (read out, not printed).
-  const rules = [r.action, r.block, playsTwins({ variant }) ? PAIR_CARD_TEXT[role] : undefined].filter(Boolean).join(" ");
+  const rules = [r.action?.replace(/\n/g, " "), r.block, playsTwins({ variant }) ? PAIR_CARD_TEXT[role] : undefined].filter(Boolean).join(" ");
+  // Several actions (the reworked Confessor): one short line each, set a size smaller to fit the box.
+  const actions = r.action ? r.action.split("\n") : [];
   const onlyBlock = !r.action && !!r.block;
   return (
     <div
@@ -96,8 +98,10 @@ export function CardFace({ role, dim = false, variant: given }: { role: Role; di
       <div className="cardface-art">
         <Portrait />
       </div>
-      <div className={`cardface-text${onlyBlock ? " only-block" : ""}`}>
-        {r.action && <ActionLine text={r.action} />}
+      <div className={`cardface-text${onlyBlock ? " only-block" : ""}${actions.length > 1 ? " dense" : ""}`}>
+        {actions.map((a) => (
+          <ActionLine key={a} text={a} />
+        ))}
         {r.action && r.block && <span className="cf-rule" aria-hidden="true" />}
         {r.block &&
           (onlyBlock ? (

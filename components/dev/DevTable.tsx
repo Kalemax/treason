@@ -40,8 +40,8 @@ export function DevTable({ state, flash, bare }: { state: string; flash: number;
       <main className="game">
         <TopBar view={view} inGame />
         <GameEffects view={view} />
-        {showFlash && <FlashReveal flash={flash === 2 ? DEMO_PAIR_FLASH : DEMO_FLASH} view={view} onClose={() => setShowFlash(false)} />}
-        <Table view={view} me={me} send={send} busy={false} />
+        {showFlash && <FlashReveal flash={view.flash ?? (flash === 2 ? DEMO_PAIR_FLASH : DEMO_FLASH)} view={view} onClose={() => setShowFlash(false)} />}
+        <Table view={view} me={me} send={send} busy={false} initial={fixture.ui} />
         {!bare && <DevNav base="/dev/table" keys={TABLE_FIXTURES} current={state} last={last} />}
       </main>
     </RivalCardText>

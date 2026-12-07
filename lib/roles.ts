@@ -12,7 +12,9 @@ export type Role =
   | "poisoner"
   | "castellan"
   | "brigand"
-  | "changeling";
+  | "changeling"
+  // The Confessor plays only in Rose & Thorn (lib/variants/roseThorn.ts), where it replaces the Envoy.
+  | "confessor";
 
 export type ActionType =
   | "income"
@@ -32,7 +34,14 @@ export type ActionType =
   | "poison"
   | "waylay"
   | "masquerade"
-  | "masqueradeCourt";
+  | "masqueradeCourt"
+  // Rose & Thorn only (see lib/variants/roseThorn.ts).
+  | "defect"
+  | "sway"
+  | "pilfer"
+  | "consult"
+  | "question"
+  | "denounce";
 
 export interface RoleInfo {
   name: string;
@@ -123,6 +132,15 @@ export const ROLES: Record<Role, RoleInfo> = {
     color: "#2a2f6b",
     accent: "#ff8ad8",
   },
+  // Rose & Thorn only. The reworked Confessor's card reads differently (see roleInfo in lib/rules.ts).
+  confessor: {
+    name: "Confessor",
+    epithet: "Keeper of Secrets",
+    action: "Consult: swap 1 with the Court. Question: see a rival's card.",
+    block: "Blocks stealing.",
+    color: "#4a2f14",
+    accent: "#f2a65a",
+  },
 };
 
 export const ALL_ROLES: Role[] = ["magnate", "shade", "corsair", "envoy", "warden"];
@@ -144,6 +162,13 @@ export interface ActionInfo {
   blockedBy: Role[];
   /** Who may block: anyone, or only the target. */
   blockers: "anyone" | "target" | "none";
+  /**
+   * Character the actor claims NOT to hold (an inverted claim: Rose & Thorn's Pilfer). Also
+   * challengeable: the actor wins the challenge by holding none of it.
+   */
+  denies?: Role;
+  /** Its cost is paid into the Alms box rather than the Treasury (Rose & Thorn). */
+  toAlms?: boolean;
 }
 
 export const ACTIONS: Record<ActionType, ActionInfo> = {
@@ -200,7 +225,22 @@ export const ACTIONS: Record<ActionType, ActionInfo> = {
   waylay: { label: "Waylay", cost: 0, needsTarget: true, claim: "brigand", blockedBy: [], blockers: "target" },
   masquerade: { label: "Masquerade", cost: 0, needsTarget: true, claim: "changeling", blockedBy: [], blockers: "none" },
   masqueradeCourt: { label: "Masquerade", cost: 0, needsTarget: false, claim: "changeling", blockedBy: [], blockers: "none" },
+  // Rose & Thorn only (see lib/variants/roseThorn.ts).
+  defect: { label: "Defect", cost: 1, needsTarget: false, toAlms: true, blockedBy: [], blockers: "none" },
+  sway: { label: "Sway", cost: 2, needsTarget: true, toAlms: true, blockedBy: [], blockers: "none" },
+  pilfer: { label: "Pilfer", cost: 0, needsTarget: false, denies: "magnate", blockedBy: [], blockers: "none" },
+  consult: { label: "Consult", cost: 0, needsTarget: false, claim: "confessor", blockedBy: [], blockers: "none" },
+  question: { label: "Question", cost: 0, needsTarget: true, claim: "confessor", blockedBy: [], blockers: "none" },
+  denounce: { label: "Denounce", cost: 5, needsTarget: true, claim: "confessor", blockedBy: [], blockers: "none" },
 };
+
+/** The claim behind an action, if any: a character held, or (inverted) one not held. */
+export function claimOf(a: ActionType): { role: Role; inverted: boolean } | null {
+  const info = ACTIONS[a];
+  if (info.claim) return { role: info.claim, inverted: false };
+  if (info.denies) return { role: info.denies, inverted: true };
+  return null;
+}
 
 export const ACTION_ORDER: ActionType[] = [
   "income",

@@ -670,3 +670,30 @@ button.pcard:focus-visible {
     text-indent: 0;
   }
 }
+
+
+/* ---------- Rose & Thorn ---------- */
+
+/* Several actions on one card (the Confessor): smaller type, tighter rows, starting a little
+   lower so the first line clears the name plate. */
+.cardface-text.dense {
+  justify-content: center;
+  gap: 1cqi;
+  padding: 3.4cqi 3cqi 2.2cqi;
+  font-size: min(4.55cqi, 12.5px);
+  line-height: 1.12;
+}
+
+.cardface-text.dense p {
+  text-wrap: pretty;
+}
+
+.cardface-text.dense .cf-kw {
+  font-size: 1em;
+  letter-spacing: 0.02em;
+}
+
+/* No room for the ornament: the italic block line sets itself apart. */
+.cardface-text.dense .cf-rule {
+  display: none;
+}

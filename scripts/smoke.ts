@@ -4,12 +4,13 @@
 //
 //   npm run build && npx next start -p 3111 &
 //   npm run smoke -- http://localhost:3111 3      (3 bots; default 2)
+//   npm run smoke -- http://localhost:3111 3 rose-thorn-confessor      (a variant; default base)
 //   npm run smoke -- http://localhost:3111 3 twins   (and play that variant)
 //   npm run smoke -- http://localhost:3111 3 sealed-coups      (in that variant; default base)
 //   npm run smoke -- http://localhost:3111 3 rival-court rivals   (a variant; for rival-court, a
 //                                                                 court: rivals | classic | random)
 import type { Move } from "../lib/engine";
-import { costOf } from "../lib/rules";
+import { costOf, courtRoles } from "../lib/rules";
 import { hasSealRule } from "../lib/variants/coups";
 import { ACTIONS } from "../lib/roles";
 import { pairProof } from "../lib/variants/twins";
@@ -21,6 +22,7 @@ const bots = Number(process.argv[3] ?? 2);
 /** Optional rule set (lib/variant.ts), e.g. `npm run smoke -- http://localhost:3111 3 bounty`. */
 const variant = process.argv[4] ?? "base";
 const court = { rivals: RIVAL_COURT, classic: CLASSIC_COURT }[process.argv[5] ?? "random"];
+const phasesSeen = new Set<string>();
 
 async function call<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const res = await fetch(base + path, {
@@ -53,7 +55,12 @@ function myMove(v: GameView): Move | null {
       const pairs = v.you.actions.filter((a) => ACTIONS[a].pair);
       const action = pairs.length && Math.random() < 0.4 ? any(pairs) : any(v.you.actions);
       const foes = v.players.filter((p) => p.alive && p.id !== me.id && !(action === "poison" && p.poisoned));
-      return { type: "action", action, targetId: any(foes).id };
+      // Rose & Thorn: only the players outside my house (the server lists them).
+      const targets = v.you.targets?.[action] ?? foes.map((p) => p.id);
+      const targetId = targets.length ? any(targets) : any(foes).id;
+      if (action !== "denounce") return { type: "action", action, targetId };
+      const seen = v.you.known?.filter((k) => k.playerId === targetId) ?? [];
+      return { type: "action", action, targetId, role: seen.length ? any(seen).role : any(courtRoles(v)) };
     }
     case "respondAction":
     case "respondBlock": {
@@ -70,14 +77,27 @@ function myMove(v: GameView): Move | null {
       const proof = ph.pair && !pairProof(me.cards, roles).length ? -1 : me.cards.findIndex((c) => !c.revealed && c.role && roles.includes(c.role));
       return { type: "reveal", cardIndex: proof >= 0 ? proof : firstLive };
     }
-    case "loseInfluence":
-      return ph.playerId === me.id ? { type: "reveal", cardIndex: firstLive } : null;
+    case "loseInfluence": {
+      if (ph.playerId !== me.id) return null;
+      // Denounced and lost the challenge: give up a card other than the named one, if there is one.
+      const named = ph.next.kind === "continueAction" && ph.next.act.type === "denounce" && ph.next.act.targetId === me.id ? ph.next.act.role : null;
+      const other = me.cards.findIndex((c) => !c.revealed && c.role !== named);
+      return { type: "reveal", cardIndex: other >= 0 ? other : firstLive };
+    }
     case "exchange":
       return ph.act.actorId === me.id ? { type: "exchange", keep: Array.from({ length: ph.keepCount }, (_, i) => i) } : null;
     case "masquerade":
       return ph.act.actorId === me.id ? { type: "give", cardIndex: firstLive } : null;
     case "antidote":
       return ph.playerId === me.id ? { type: "antidote", pay: Math.random() < 0.7 } : null;
+    case "showCard":
+      return ph.act.targetId === me.id ? { type: "show", cardIndex: firstLive } : null;
+    case "examine": {
+      if (ph.act.actorId !== me.id) return null;
+      // Only the Confessor is told what the card is.
+      if (!ph.role) throw new Error("the Confessor was not shown the card");
+      return { type: "examine", swap: Math.random() < 0.5 };
+    }
     default:
       return null;
   }
@@ -98,6 +118,8 @@ async function main() {
   while (v.phase.type !== "ended") {
     if (Date.now() > deadline) throw new Error(`timed out in phase ${v.phase.type}`);
     for (const e of v.log) if (e.id > lastLog) (console.log(`  ${e.text}`), (lastLog = e.id));
+    phasesSeen.add(v.phase.type);
+    if (v.phase.type === "examine" && v.phase.act.actorId !== v.youId && v.phase.role) throw new Error("a card the Confessor looked at leaked");
     const move = myMove(v);
     if (move) {
       v = await act(move);
@@ -122,6 +144,7 @@ async function main() {
   }
   const pairLines = v.log.filter((e) => /claims two |claiming two |reveals two |Bulwark/.test(e.text)).length;
   console.log(`finished: ${winner.name} won after ${moves} moves from the human seat (${v.variant}; ${pairLines} pair log lines in the last ${v.log.length})`);
+  if (variant !== "base") console.log(`phases seen: ${[...phasesSeen].join(", ")}`);
 }
 
 main().catch((e) => {

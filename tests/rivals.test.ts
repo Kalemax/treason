@@ -549,7 +549,7 @@ test("Masquerade: the giver alone sees which card they handed over, until it cha
   assert.deepEqual(viewFor(g, ps[1].id).you?.known, [{ playerId: ps[0].id, cardIndex: 1, role: taken }]);
   for (const viewer of [ps[2].id, ps[3].id, null]) {
     const sent = JSON.stringify(viewFor(g, viewer));
-    assert.ok(!sent.includes('"known"') && !sent.includes('"notes"') && !sent.includes('"swap"'), "no private memory leaks");
+    assert.ok(!sent.includes('"known"') && !sent.includes('"maskNotes"') && !sent.includes('"swap"'), "no private memory leaks");
     const v = viewFor(g, viewer);
     assert.ok(v.players[1].cards.every((c) => c.role === null), "the target's cards stay hidden");
   }

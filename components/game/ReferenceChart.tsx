@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
 import { variantOf, type VariantId } from "@/lib/variant";
@@ -11,11 +11,15 @@ import { PairReference } from "./variants/Twins";
 import { courtRoles } from "@/lib/rules";
 import { isRivalCourt, SEAT_INFO, SEAT_OF } from "@/lib/variants/rivalCourt";
 import { rivalCharacterEntries, rivalGeneralEntries, RivalSeatsNote } from "./variants/RivalCourt";
+import { rosesAndThorns } from "@/lib/variants/roseThorn";
+import { HousesRule, ROSE_HOUSE_ENTRIES, roseCharacterEntries } from "./variants/RoseThorn";
 
 interface Entry {
   role?: Role;
   /** Short badge shown in the medallion for general actions. */
   badge?: string;
+  /** A glyph instead of a badge (Rose & Thorn's house actions). */
+  icon?: ReactNode;
   action: string;
   cost?: string;
   effect?: string;
@@ -56,7 +60,7 @@ function Row({ e, seat }: { e: Entry; seat?: boolean }) {
   return (
     <li className={`ref-row${info ? " is-role" : ""}${e.action === "No action" ? " no-action" : ""}`} style={style}>
       <span className="ref-medal" aria-hidden={!!e.role}>
-        {e.role ? <RoleAvatar role={e.role} size={36} /> : <b>{e.badge}</b>}
+        {e.role ? <RoleAvatar role={e.role} size={36} /> : (e.icon ?? <b className={e.badge && e.badge.length > 2 ? "small" : undefined}>{e.badge}</b>)}
       </span>
       <div className="ref-body">
         <div className="ref-head">
@@ -94,6 +98,7 @@ export function ReferenceChart({ variant, court }: { variant: VariantId; court?:
   const inPlay = courtRoles({ variant, court });
   const general = rivals ? rivalGeneralEntries(inPlay) : GENERAL;
   const characters = rivals ? rivalCharacterEntries(inPlay) : CHARACTERS;
+  const rt = rosesAndThorns({ variant });
   return (
     <section className="reference-card" aria-label="Rules reference">
       <header className="ref-title">
@@ -127,9 +132,20 @@ export function ReferenceChart({ variant, court }: { variant: VariantId; court?:
           </ul>
         </>
       )}
+      {rt && (
+        <>
+          <h3 className="ref-group">The houses</h3>
+          <HousesRule view={{ variant }} />
+          <ul className="ref-list">
+            {ROSE_HOUSE_ENTRIES.map((e) => (
+              <Row key={e.action} e={e} />
+            ))}
+          </ul>
+        </>
+      )}
       <h3 className="ref-group">{rivals ? "In this Court" : "By character"}</h3>
       <ul className="ref-list">
-        {characters.map((e) => (
+        {(rt ? roseCharacterEntries({ variant }) : characters).map((e) => (
           <Row key={e.action + (e.role ?? "")} e={e.role === "shade" ? { ...e, effect: shadeReferenceEffect({ variant }) ?? e.effect } : e} seat={rivals} />
         ))}
       </ul>

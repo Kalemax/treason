@@ -2,7 +2,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ALL_ROLES, ROLES } from "@/lib/roles";
 import { RIVAL_COURT } from "@/lib/variants/rivalCourt";
+import { HOUSES } from "@/lib/variants/roseThorn";
 import type { Sfx } from "@/lib/sfx";
+import { HOUSE_BY_NAME, RoseHeraldIcon, roseKind } from "./roseThornHerald";
 
 /** What kind of event a log line describes: picks the icon and the sound. */
 export type HeraldKind =
@@ -16,6 +18,9 @@ export type HeraldKind =
   | "reveal"
   | "blade"
   | "exchange"
+  | "house"
+  | "question"
+  | "miss"
   | "start"
   | "info";
 
@@ -30,10 +35,14 @@ export function classify(text: string): HeraldKind {
   if (/ wins!$/.test(text)) return "win";
   if (/has been exiled/.test(text)) return "exile";
   if (/loses influence|cannot prove|cannot pay for|refuses the antidote/.test(text)) return "lost";
+  if (/ loses the challenge/.test(text)) return "lost"; // Rose & Thorn: a Pilfer by a Magnate
   if (/reveals .* wins the challenge/.test(text)) return "reveal";
+  if (/ shows .* wins the challenge/.test(text)) return "reveal"; // Rose & Thorn: an honest Pilfer
   if (/ challenges /.test(text)) return "challenge";
   if (/ blocks |block stands|block fails|ransom/.test(text)) return "block";
   if (/\(\+\d\)|steals \d|plunders \d|coins back\.$|coins? from .*'s purse\.$|collects a bounty|waylays .* takes [1-9]/.test(text)) return "gain";
+  const rose = roseKind(text);
+  if (rose) return rose;
   if (/Foreign Aid|Tax|steal from|Windfall|plunder |to Collect|to waylay|for the antidote/.test(text)) return "coins";
   if (/assassinate|ambush|Coup|poison/.test(text)) return "blade";
   if (/exchange|masquerade|trades a card/i.test(text)) return "exchange";
@@ -50,11 +59,14 @@ export const KIND_SOUND: Partial<Record<HeraldKind, Sfx>> = {
   exile: "exile",
   blade: "slash",
   exchange: "flip",
+  house: "flip",
+  question: "flip",
+  miss: "block",
   start: "flip",
 };
 
 // The Rival Court's rivals are named in its log lines too.
-const NAMED_ROLES = [...ALL_ROLES, ...RIVAL_COURT];
+const NAMED_ROLES = [...ALL_ROLES, ...RIVAL_COURT, "confessor" as const];
 const ROLE_BY_NAME = new Map(NAMED_ROLES.map((r) => [ROLES[r].name, r]));
 
 function escapeRe(s: string) {
@@ -65,7 +77,8 @@ function escapeRe(s: string) {
 export function richText(text: string, playerNames: string[]): ReactNode[] {
   const roleNames = NAMED_ROLES.map((r) => ROLES[r].name);
   const names = [...new Set(playerNames.filter(Boolean))].sort((a, b) => b.length - a.length);
-  const all = [...roleNames, ...names].map(escapeRe);
+  // Rose & Thorn's house names come last, so a player called "Rose" stays a player.
+  const all = [...roleNames, ...names, ...HOUSE_BY_NAME.keys()].map(escapeRe);
   if (!all.length) return [text];
   const re = new RegExp(`(${all.join("|")})`, "g");
   const out: ReactNode[] = [];
@@ -76,7 +89,14 @@ export function richText(text: string, playerNames: string[]): ReactNode[] {
     if (i > last) out.push(text.slice(last, i));
     const word = m[0];
     const role = ROLE_BY_NAME.get(word);
-    if (role) {
+    const house = names.includes(word) ? undefined : HOUSE_BY_NAME.get(word);
+    if (house) {
+      out.push(
+        <span key={k++} className="herald-role herald-house" style={{ ["--role-accent"]: HOUSES[house].color } as CSSProperties}>
+          {word}
+        </span>,
+      );
+    } else if (role) {
       out.push(
         <span key={k++} className="herald-role" style={{ ["--role-accent"]: ROLES[role].accent } as CSSProperties}>
           {word}
@@ -171,6 +191,10 @@ export function HeraldIcon({ kind }: { kind: HeraldKind }) {
           <path d="M9 21.5h6m-2-2l2 2-2 2" />
         </svg>
       );
+    case "house":
+    case "question":
+    case "miss":
+      return <RoseHeraldIcon kind={kind} />;
     case "start":
     case "info":
     default:

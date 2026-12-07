@@ -14,6 +14,7 @@ import { pairBlockOf, pairName, pairTitle } from "@/lib/variants/twins";
 import { PairMark } from "./variants/Twins";
 import { RivalPhasePrompt, rivalActPhrase, rivalStakes } from "./variants/RivalCourt";
 import { isRivalCourt, RANSOM_PRICE } from "@/lib/variants/rivalCourt";
+import { ConsultWait, DenialChallenge, DeniedMedal, ExaminePrompt, ShowCardPrompt, roseActPhrase, roseStakes } from "./variants/RoseThorn";
 
 /** Three gently pulsing dots: someone is thinking. */
 function Dots() {
@@ -53,6 +54,7 @@ function WaitingOn({ names, label = "Waiting on" }: { names: string[]; label?: s
 
 /** The claimed character, staged: a face-up card for a claim (two for a pair), an icon for a plain action. */
 function ClaimArt({ role, action, pair }: { role?: Role; action: ActionType; pair?: boolean }) {
+  const denied = ACTIONS[action].denies;
   return (
     <div className={`claim-art${pair ? " is-pair" : ""}`}>
       {role && pair && (
@@ -62,6 +64,8 @@ function ClaimArt({ role, action, pair }: { role?: Role; action: ActionType; pai
       )}
       {role ? (
         <PlayingCard role={role} size="md" />
+      ) : denied ? (
+        <DeniedMedal role={denied} />
       ) : (
         <span className="claim-medal">
           <GeneralIcon action={action} />
@@ -159,6 +163,8 @@ export function Prompt({
   busy,
   targeting,
   setTargeting,
+  naming,
+  setNaming,
 }: {
   view: GameView;
   me: PublicPlayer | null;
@@ -166,6 +172,9 @@ export function Prompt({
   busy: boolean;
   targeting: ActionType | null;
   setTargeting: (a: ActionType | null) => void;
+  /** Rose & Thorn's Denounce: see ActionPicker. */
+  naming?: string | null;
+  setNaming?: (id: string | null) => void;
 }) {
   const phase = view.phase;
   const name = (id?: string | null) => playerName(view, id);
@@ -178,7 +187,9 @@ export function Prompt({
   switch (phase.type) {
     case "action": {
       if (me && view.currentPlayerId === me.id)
-        return <ActionPicker view={view} me={me} send={send} busy={busy} targeting={targeting} setTargeting={setTargeting} />;
+        return (
+          <ActionPicker view={view} me={me} send={send} busy={busy} targeting={targeting} setTargeting={setTargeting} naming={naming} setNaming={setNaming} />
+        );
       return (
         <div key="their-turn" className="prompt prompt-wait">
           <svg viewBox="0 0 24 32" className="hourglass" aria-hidden="true">
@@ -227,18 +238,40 @@ export function Prompt({
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
         else if (rivalStakes(act, me)) stakes = rivalStakes(act, me);
         else if (!you.canChallenge && you.blockOptions.length) stakes = `Only a ${claimNames(you.blockOptions)} can stop it.`;
+        stakes = roseStakes(view, me, act) ?? stakes;
       }
+      // Rose & Thorn's Pilfer claims a character is NOT held.
+      const denied = ACTIONS[act.type].denies;
 
       return (
         <ClaimStage
           role={claim}
           pair={ACTIONS[act.type].pair}
+          roleLabel={denied ? `No ${ROLES[denied].name}` : undefined}
           action={act.type}
-          eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim ? "A claim" : "An action"}
-          modifier={targetIsMe ? "is-target" : undefined}
+          eyebrow={iAmActor ? "Your claim" : targetIsMe ? "Against you" : claim || denied ? "A claim" : "An action"}
+          modifier={targetIsMe ? "is-target" : denied ? "is-denial" : undefined}
           actor={who(act.actorId, true)}
-          verb={claim ? (iAmActor ? "claim" : "claims") : act.type === "coup" ? (iAmActor ? "launch" : "launches") : iAmActor ? "take" : act.type === "foreignAid" ? "asks for" : "plays"}
-          rest={actPhrase(act, (id) => who(id))}
+          verb={
+            denied
+              ? iAmActor
+                ? "claim to hold"
+                : "claims to hold"
+              : claim
+                ? iAmActor
+                  ? "claim"
+                  : "claims"
+                : act.type === "coup"
+                  ? iAmActor
+                    ? "launch"
+                    : "launches"
+                  : iAmActor
+                    ? "take"
+                    : act.type === "foreignAid"
+                      ? "asks for"
+                      : "plays"
+          }
+          rest={roseActPhrase(act, view, who) ?? actPhrase(act, (id) => who(id))}
         >
           {blockStage && act.targetId && !(bulwark && targetIsMe && mine) && (
             <p className="claim-note">
@@ -349,6 +382,7 @@ export function Prompt({
     }
 
     case "challengeDefense": {
+      if (phase.inverted) return <DenialChallenge view={view} me={me} phase={phase} who={who} />;
       const meDefending = me?.id === phase.defenderId;
       const pair = !!phase.pair;
       const claimed = pair ? pairName(phase.anyOf ?? [phase.claimedRole]) : claimNames(phase.anyOf ?? [phase.claimedRole]);
@@ -427,7 +461,8 @@ export function Prompt({
 
     case "exchange":
       if (me?.id === phase.act.actorId && phase.options)
-        return <ExchangePicker title={ACTIONS[phase.act.type].label} options={phase.options} keepCount={phase.keepCount} send={send} busy={busy} />;
+        return <ExchangePicker title={ACTIONS[phase.act.type].label} options={phase.options} keepCount={phase.keepCount} send={send} busy={busy} consult={phase.act.type === "consult"} />;
+      if (phase.act.type === "consult") return <ConsultWait view={view} actorId={phase.act.actorId} />;
       return (
         <div key="exchange-other" className="prompt prompt-wait prompt-exchange-other" style={roleStyle("envoy")}>
           <p className="prompt-eyebrow">{ACTIONS[phase.act.type].label}</p>
@@ -443,6 +478,12 @@ export function Prompt({
           </p>
         </div>
       );
+
+    // Rose & Thorn: the Confessor's Question.
+    case "showCard":
+      return <ShowCardPrompt view={view} me={me} phase={phase} who={who} />;
+    case "examine":
+      return <ExaminePrompt view={view} me={me} phase={phase} send={send} busy={busy} />;
 
     case "ended": {
       const isHost = view.youId === view.hostId;

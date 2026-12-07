@@ -3,6 +3,7 @@ import type { Role } from "@/lib/roles";
 import { BrigandPortrait } from "./Brigand";
 import { CastellanPortrait } from "./Castellan";
 import { ChangelingPortrait } from "./Changeling";
+import { ConfessorPortrait } from "./Confessor";
 import { CorsairPortrait } from "./Corsair";
 import { EnvoyPortrait } from "./Envoy";
 import { MagnatePortrait } from "./Magnate";
@@ -23,4 +24,5 @@ export const PORTRAITS: Record<Role, ComponentType> = {
   castellan: CastellanPortrait,
   brigand: BrigandPortrait,
   changeling: ChangelingPortrait,
+  confessor: ConfessorPortrait, // Rose & Thorn only
 };

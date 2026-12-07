@@ -34,6 +34,13 @@ export interface Dossier {
   noPair?: Partial<Record<Role, boolean>>;
   /** Twins: swapped cards with the Court and has made no claim since, so any pair is fresh. */
   swapped?: boolean;
+  /**
+   * Rose & Thorn: characters the whole table has worked out this player holds face down (for
+   * instance caught pilfering with a Magnate and gave up the other card). Cleared when the hand changes.
+   */
+  holds?: Role[];
+  /** Rose & Thorn: times this player has paid to change a house (Defect or Sway). */
+  conversions?: number;
 }
 
 interface HasDossiers {
@@ -120,6 +127,7 @@ export function noteProven(g: HasDossiers, playerId: string, role: Role) {
   delete d.stood[role];
   dropAny(d, [role]);
   if (d.pairStood) delete d.pairStood[role];
+  dropHeld(d, role);
   // The replacement card could be anything, including a character they were known to lack.
   for (const r of Object.keys(d.lean) as Role[]) if ((d.lean[r] ?? 0) < 0) d.lean[r] = (d.lean[r] ?? 0) * 0.6;
 }
@@ -175,6 +183,7 @@ export function noteHandChanged(g: HasDossiers, playerId: string, keep = 0.35) {
   if (d.pairStood) d.pairStood = {};
   if (d.noPair) d.noPair = {};
   d.swapped = true;
+  delete d.holds;
 }
 
 /** Lost a card face up. If they had been claiming it, that claim is now accounted for. */
@@ -185,4 +194,59 @@ export function noteLost(g: HasDossiers, playerId: string, role: Role) {
   dropAny(d, [role]);
   // With one card left no pair is possible.
   if (d.pairStood) d.pairStood = {};
+  dropHeld(d, role);
+}
+
+// ---------- Rose & Thorn ----------
+
+/**
+ * One card (of `cards` face down) was swapped with the Court, unseen: reads fade, but less
+ * than after a full exchange, since the other card is still what it was.
+ */
+export function noteCardChanged(g: HasDossiers, playerId: string, cards: number) {
+  if (cards <= 1) return noteHandChanged(g, playerId);
+  const d = dossierOf(g, playerId);
+  for (const r of Object.keys(d.lean) as Role[]) d.lean[r] = (d.lean[r] ?? 0) * 0.6;
+  delete d.holds;
+}
+
+/**
+ * An inverted claim ("I hold no `role`") went through unchallenged: a fair hint they lack it,
+ * and it undoes any story of holding it.
+ */
+export function noteDenied(g: HasDossiers, playerId: string, role: Role) {
+  const d = dossierOf(g, playerId);
+  delete d.stood[role];
+  d.lean[role] = Math.max(LEAN_MIN, Math.min(0, d.lean[role] ?? 0) - 0.7);
+}
+
+/**
+ * A Denounce named `role` and missed: the whole table now knows this player held none of it at
+ * that moment. The strongest negative read there is; it fades like any other when the hand changes.
+ */
+export function noteCleared(g: HasDossiers, playerId: string, role: Role) {
+  const d = dossierOf(g, playerId);
+  d.lean[role] = LEAN_MIN;
+  delete d.stood[role];
+  dropHeld(d, role);
+}
+
+/** The table now knows for certain this player holds `role` face down. */
+export function noteHolds(g: HasDossiers, playerId: string, role: Role) {
+  const d = dossierOf(g, playerId);
+  d.lean[role] = LEAN_MAX;
+  (d.holds ??= []).push(role);
+}
+
+/** Paid to change a house. */
+export function noteConversion(g: HasDossiers, playerId: string) {
+  const d = dossierOf(g, playerId);
+  d.conversions = (d.conversions ?? 0) + 1;
+}
+
+function dropHeld(d: Dossier, role: Role) {
+  if (!d.holds) return;
+  const i = d.holds.indexOf(role);
+  if (i >= 0) d.holds.splice(i, 1);
+  if (!d.holds.length) delete d.holds;
 }
