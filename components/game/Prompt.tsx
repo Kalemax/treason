@@ -68,9 +68,12 @@ function ClaimStage({
   verb,
   rest,
   modifier,
+  roleLabel,
   children,
 }: {
   role?: Role;
+  /** Overrides the claimed character's name (a block names every character it claims). */
+  roleLabel?: string;
   action: ActionType;
   eyebrow: string;
   actor: ReactNode;
@@ -88,13 +91,19 @@ function ClaimStage({
           <p className="claim-who">
             <strong>{actor}</strong> {verb}
           </p>
-          <p className="claim-role">{role ? ROLES[role].name : ACTIONS[action].label}</p>
+          <p className="claim-role">{roleLabel ?? (role ? ROLES[role].name : ACTIONS[action].label)}</p>
           <p className="claim-rest">{rest}</p>
         </div>
       </div>
       {children}
     </div>
   );
+}
+
+/** "Corsair or Envoy". */
+function claimNames(roles: Role[]): string {
+  const names = roles.map((r) => ROLES[r].name);
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
 }
 
 /** What an action would do, phrased to follow the claimed character's name. */
@@ -182,8 +191,7 @@ export function Prompt({
       if (mine && you) {
         if (targetIsMe && act.type === "assassinate") stakes = "Let it through and you lose a card.";
         else if (targetIsMe && act.type === "steal") stakes = "Let it through and you lose 2 coins.";
-        else if (you.canChallenge) stakes = "Call the bluff: whoever is wrong loses a card.";
-        else if (you.blockOptions.length) stakes = `Only a ${you.blockOptions.map((r) => ROLES[r].name).join(" or ")} can stop it.`;
+        else if (!you.canChallenge && you.blockOptions.length) stakes = `Only a ${claimNames(you.blockOptions)} can stop it.`;
       }
 
       return (
@@ -213,14 +221,24 @@ export function Prompt({
                     Challenge
                   </button>
                 )}
-                {you.blockOptions.map((r) => (
-                  <button key={r} className="btn role respond-btn block" style={roleStyle(r)} disabled={busy} onClick={() => send({ type: "block", role: r })}>
-                    <RoleAvatar role={r} size={28} />
+                {you.blockOptions.length > 0 && (
+                  // One block claims every character that can make it: you never say which you hold.
+                  <button
+                    className="btn role respond-btn block"
+                    style={roleStyle(you.blockOptions[0])}
+                    disabled={busy}
+                    onClick={() => send({ type: "block" })}
+                  >
+                    <span className="block-avatars">
+                      {you.blockOptions.map((r) => (
+                        <RoleAvatar key={r} role={r} size={28} />
+                      ))}
+                    </span>
                     <span className="block-text">
-                      Block <small>with {ROLES[r].name}</small>
+                      Block <small>as {claimNames(you.blockOptions)}</small>
                     </span>
                   </button>
-                ))}
+                )}
                 <button className="btn respond-btn allow" disabled={busy} onClick={() => send({ type: "pass" })}>
                   Allow
                 </button>
@@ -241,6 +259,7 @@ export function Prompt({
       return (
         <ClaimStage
           role={phase.block.role}
+          roleLabel={claimNames(phase.block.anyOf ?? [phase.block.role])}
           action={phase.act.type}
           eyebrow={actorIsMe ? "You are blocked" : blockerIsMe ? "Your block" : "Block"}
           modifier="is-block"
@@ -254,7 +273,6 @@ export function Prompt({
         >
           {mine ? (
             <>
-              <p className="claim-stakes">Call the bluff: whoever is wrong loses a card.</p>
               <div className="respond-row">
                 <button className="btn danger respond-btn challenge" disabled={busy} onClick={() => send({ type: "challenge" })}>
                   <svg viewBox="0 0 20 20" className="btn-glyph" aria-hidden="true">
@@ -277,7 +295,7 @@ export function Prompt({
 
     case "challengeDefense": {
       const meDefending = me?.id === phase.defenderId;
-      const role = ROLES[phase.claimedRole];
+      const claimed = claimNames(phase.anyOf ?? [phase.claimedRole]);
       return (
         <div key="challenge" className={`prompt prompt-challenge${meDefending ? " is-me" : ""}`} style={roleStyle(phase.claimedRole)}>
           <p className="challenge-banner">Challenge!</p>
@@ -286,14 +304,16 @@ export function Prompt({
             {meDefending ? <span className="is-you">your</span> : <>{who(phase.defenderId)}&apos;s</>}
           </p>
           <p className="challenge-role">
-            <RoleAvatar role={phase.claimedRole} size={40} />
-            {role.name}
+            {(phase.anyOf ?? [phase.claimedRole]).map((r) => (
+              <RoleAvatar key={r} role={r} size={40} />
+            ))}
+            {claimed}
           </p>
           {meDefending ? (
             <p className="pick-below">
               <PointDown />
               <span>
-                Reveal a card. Show <strong>{role.name}</strong> to win.
+                Reveal a card. Show <strong>{claimed}</strong> to win.
               </span>
               <PointDown />
             </p>

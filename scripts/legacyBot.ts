@@ -59,7 +59,7 @@ export function legacyMove(g: Game, bot: Player): Move {
     }
     case "respondBlock": {
       const blocker = g.players.find((p) => p.id === ph.block.blockerId)!;
-      if (lieProbability(g, bot, blocker, ph.block.role) > CHALLENGE_THRESHOLD) return { type: "challenge" };
+      if (lieProbability(g, bot, blocker, ph.block.anyOf ?? ph.block.role) > CHALLENGE_THRESHOLD) return { type: "challenge" };
       return { type: "pass" };
     }
     case "challengeDefense": {

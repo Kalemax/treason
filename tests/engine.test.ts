@@ -170,10 +170,117 @@ test("exchange keeps chosen cards and returns the rest", () => {
   allPass(g);
   assert.equal(g.phase.type, "exchange");
   if (g.phase.type !== "exchange") return;
-  assert.deepEqual(g.phase.options, ["magnate", "warden", "shade", "corsair"]);
+  const options = g.phase.options;
+  assert.deepEqual(options.slice(0, 2), ["magnate", "warden"]);
+  const drawn = options.slice(2);
+  assert.equal(drawn.length, 2);
+  for (const r of drawn) assert.ok(["shade", "corsair", "envoy"].includes(r));
+  const left = ["shade", "corsair", "envoy"].filter((r) => !(drawn as string[]).includes(r));
   applyMove(g, ps[0].id, { type: "exchange", keep: [2, 3] });
-  assert.deepEqual(ps[0].cards.map((c) => c.role).sort(), ["corsair", "shade"]);
-  assert.deepEqual([...g.deck].sort(), ["envoy", "magnate", "warden"]);
+  assert.deepEqual(ps[0].cards.map((c) => c.role).sort(), [...drawn].sort());
+  assert.deepEqual([...g.deck].sort(), [...left, "magnate", "warden"].sort());
+});
+
+test("exchange draws at random from the whole Court, not from a fixed end", () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const { g, ps } = setup(2);
+    give(ps[0], "magnate", "warden");
+    g.deck = ["shade", "corsair", "envoy", "shade", "corsair", "envoy"];
+    applyMove(g, ps[0].id, { type: "action", action: "exchange" });
+    allPass(g);
+    if (g.phase.type === "exchange") seen.add([...g.phase.options.slice(2)].sort().join(","));
+  }
+  // Every pair of characters (and every double) turns up.
+  assert.equal(seen.size, 6);
+});
+
+test("blocking a steal claims Corsair or Envoy at once; either proves it", () => {
+  for (const proof of ["corsair", "envoy"] as Role[]) {
+    const { g, ps } = setup(3);
+    give(ps[1], proof, "magnate");
+    give(ps[0], "warden", "warden");
+    applyMove(g, ps[0].id, { type: "action", action: "steal", targetId: ps[1].id });
+    applyMove(g, ps[2].id, { type: "pass" });
+    applyMove(g, ps[1].id, { type: "block" });
+    assert.equal(g.phase.type, "respondBlock");
+    if (g.phase.type !== "respondBlock") return;
+    assert.deepEqual(g.phase.block.anyOf, ["corsair", "envoy"]);
+    assert.match(g.log.at(-1)!.text, /claiming Corsair or Envoy/);
+    applyMove(g, ps[0].id, { type: "challenge" });
+    assert.equal((g as Game).phase.type, "challengeDefense");
+    applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 });
+    // The block was proven: the challenger loses a card and the steal fails.
+    assert.equal((g as Game).phase.type, "loseInfluence");
+    assert.equal(ps[1].coins, 2);
+  }
+});
+
+test("a bluffed steal block is caught by either character's absence", () => {
+  const { g, ps } = setup(3);
+  give(ps[1], "magnate", "shade");
+  applyMove(g, ps[0].id, { type: "action", action: "steal", targetId: ps[1].id });
+  applyMove(g, ps[2].id, { type: "pass" });
+  applyMove(g, ps[1].id, { type: "block" });
+  applyMove(g, ps[0].id, { type: "challenge" });
+  applyMove(g, ps[1].id, { type: "reveal", cardIndex: 0 });
+  assert.equal(ps[1].cards[0].revealed, true);
+  assert.equal(ps[0].coins, 4);
+});
+
+test("leaving mid-game exiles the player and the game carries on", () => {
+  const { g, ps } = setup(3);
+  applyMove(g, ps[0].id, { type: "action", action: "tax" });
+  // P1 walks out while the table is deciding whether to challenge.
+  applyMove(g, ps[1].id, { type: "leave" });
+  assert.ok(ps[1].cards.every((c) => c.revealed));
+  assert.equal(ps[1].coins, 0);
+  assert.equal(g.notice?.text, "P1 left the game.");
+  assert.equal(g.phase.type, "respondAction");
+  applyMove(g, ps[2].id, { type: "pass" });
+  assert.equal(ps[0].coins, 5);
+  assert.equal(g.currentPlayerId, ps[2].id, "the leaver's turn is skipped");
+});
+
+test("leaving on your own turn passes the turn; last human leaving ends a bot game", () => {
+  const { g, ps } = setup(3);
+  applyMove(g, ps[0].id, { type: "leave" });
+  assert.equal(g.currentPlayerId, ps[1].id);
+  assert.equal(g.phase.type, "action");
+  assert.notEqual(g.hostId, ps[0].id, "the host role moves on");
+
+  const { game: solo } = createGame("SOLO", "Me");
+  applyMove(solo, solo.players[0].id, { type: "addBot" });
+  applyMove(solo, solo.players[0].id, { type: "addBot" });
+  applyMove(solo, solo.players[0].id, { type: "start" });
+  applyMove(solo, solo.players[0].id, { type: "leave" });
+  assert.equal(solo.phase.type, "ended");
+});
+
+test("leaving while being challenged loses the challenge; leaving as two-player ends the game", () => {
+  const { g, ps } = setup(3);
+  give(ps[0], "warden", "warden");
+  applyMove(g, ps[0].id, { type: "action", action: "tax" });
+  applyMove(g, ps[1].id, { type: "challenge" });
+  assert.equal(g.phase.type, "challengeDefense");
+  applyMove(g, ps[0].id, { type: "leave" });
+  assert.equal(g.phase.type, "action");
+  assert.equal(g.currentPlayerId, ps[1].id);
+
+  const two = setup(2);
+  applyMove(two.g, two.ps[1].id, { type: "leave" });
+  assert.equal(two.g.phase.type, "ended");
+  if (two.g.phase.type === "ended") assert.equal(two.g.phase.winnerId, two.ps[0].id);
+});
+
+test("the host picks the rules in the lobby", () => {
+  const { game: g } = createGame("VARI", "Host", "bounty");
+  assert.equal(g.variant, "bounty");
+  const guest = joinGame(g, "Guest");
+  assert.throws(() => applyMove(g, guest.id, { type: "setVariant", variant: "twins" }));
+  applyMove(g, g.hostId, { type: "setVariant", variant: "twins" });
+  assert.equal(g.variant, "twins");
+  assert.throws(() => applyMove(g, g.hostId, { type: "setVariant", variant: "nope" as never }));
 });
 
 test("game ends when one player remains; exiled coins are returned", () => {

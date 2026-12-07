@@ -165,7 +165,7 @@ export function Table({ view, me, send, busy }: { view: GameView; me: PublicPlay
       </div>
 
       <aside className="sidebar">
-        <ReferencePanel />
+        <ReferencePanel variant={view.variant} />
       </aside>
     </div>
   );

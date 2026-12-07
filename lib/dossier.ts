@@ -59,6 +59,16 @@ export function noteStood(g: HasDossiers, playerId: string, role: Role) {
   nudge(d, role, times === 0 ? 0.8 : 0.3);
 }
 
+/**
+ * A claim of any one of `roles` went through unchallenged. Naming one character counts as a
+ * claim of it; a block that claims "this or that" says less about each.
+ */
+export function noteStoodAny(g: HasDossiers, playerId: string, roles: Role[]) {
+  if (roles.length === 1) return noteStood(g, playerId, roles[0]);
+  const d = dossierOf(g, playerId);
+  for (const r of roles) nudge(d, r, 0.8 / roles.length);
+}
+
 /** Challenged and proved it: the card went back to the Court, so the slate is clean. */
 export function noteProven(g: HasDossiers, playerId: string, role: Role) {
   const d = dossierOf(g, playerId);
@@ -69,12 +79,14 @@ export function noteProven(g: HasDossiers, playerId: string, role: Role) {
   for (const r of Object.keys(d.lean) as Role[]) if ((d.lean[r] ?? 0) < 0) d.lean[r] = (d.lean[r] ?? 0) * 0.6;
 }
 
-/** Challenged and could not prove it. */
-export function noteCaught(g: HasDossiers, playerId: string, role: Role) {
+/** Challenged and could not prove it: they hold none of `roles` (a block can claim several). */
+export function noteCaught(g: HasDossiers, playerId: string, roles: Role | Role[]) {
   const d = dossierOf(g, playerId);
   d.caught += 1;
-  d.lean[role] = LEAN_MIN;
-  delete d.stood[role];
+  for (const role of Array.isArray(roles) ? roles : [roles]) {
+    d.lean[role] = LEAN_MIN;
+    delete d.stood[role];
+  }
 }
 
 /**

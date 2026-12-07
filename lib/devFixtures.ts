@@ -43,6 +43,7 @@ const ALL_ACTIONS = ["income", "foreignAid", "coup", "tax", "assassinate", "stea
 function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
   return {
     code: "DEMO",
+    variant: "base",
     version: 42,
     youId: ME,
     hostId: ME,
@@ -53,6 +54,7 @@ function view(phase: PublicPhase, over: Partial<GameView> = {}): GameView {
     log: LOG,
     lastWinnerId: null,
     flash: null,
+    notice: null,
     you: { actions: [], canChallenge: false, blockOptions: [] },
     ...over,
   };
@@ -235,6 +237,10 @@ export const LOBBY_FIXTURES: Record<string, { label: string; view: GameView }> =
   alone: { label: "Host, alone", view: view({ type: "lobby" }, { players: lobbyPlayers(1), currentPlayerId: null }) },
   full: { label: "Host, full table", view: view({ type: "lobby" }, { players: lobbyPlayers(6), currentPlayerId: null, lastWinnerId: ISOLDE }) },
   guest: { label: "Guest, 3 players", view: view({ type: "lobby" }, { players: lobbyPlayers(3), hostId: ISOLDE, currentPlayerId: null }) },
+  variant: {
+    label: "Host, playing a variant",
+    view: view({ type: "lobby" }, { players: lobbyPlayers(3), currentPlayerId: null, variant: "sharper-shade-spoils" }),
+  },
 };
 
 export const DEMO_FLASH = { id: 1, playerId: ISOLDE, role: "magnate" as Role };

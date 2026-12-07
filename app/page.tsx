@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CardFace } from "@/components/cards";
 import { createGameReq, joinGameReq, saveSeat } from "@/lib/client";
 import { ALL_ROLES } from "@/lib/roles";
-import { VARIANT } from "@/lib/variant";
+import { VariantPicker, useChosenVariant } from "@/components/game/VariantPicker";
 import { rememberName, useRememberedName } from "@/components/game/Lobby";
 
 const BEATS = [
@@ -49,6 +49,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [variant, setVariant] = useChosenVariant();
 
   useEffect(() => {
     const removed = new URLSearchParams(window.location.search).get("removed");
@@ -87,19 +88,6 @@ export default function Home() {
         <p className="tagline">Bluff, bribe and betray your way to sole power.</p>
       </header>
 
-      {VARIANT.rules.length > 0 && (
-        <section className="variant-note" aria-label="Rules in this version">
-          <h2>
-            <span>Playtest</span> {VARIANT.name}
-          </h2>
-          <ul>
-            {VARIANT.rules.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <div className="fan" role="group" aria-label="The five characters">
         {ALL_ROLES.map((r, i) => (
           <div key={r} className="fan-card" tabIndex={0} style={{ ["--i" as string]: i - 2, ["--n" as string]: i }}>
@@ -112,7 +100,7 @@ export default function Home() {
         className="panel home-form"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => createGameReq(name));
+          run(() => createGameReq(name, variant));
         }}
       >
         {notice && <p className="notice">{notice}</p>}
@@ -120,6 +108,7 @@ export default function Home() {
           Your name
           <input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} placeholder="e.g. Natasha" autoComplete="nickname" />
         </label>
+        <VariantPicker value={variant} onChange={setVariant} disabled={busy} />
         <button type="submit" className="btn primary big" disabled={busy}>
           {busy ? "One moment…" : "Create a game"}
         </button>

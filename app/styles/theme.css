@@ -399,3 +399,29 @@ label {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A one-off announcement for the whole table ("Rowan left the game."). */
+.notice-banner {
+  position: fixed;
+  top: 0.9rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 61;
+  max-width: calc(100vw - 32px);
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, var(--panel-3), var(--panel));
+  color: var(--gold-2);
+  font-weight: 600;
+  box-shadow: var(--shadow-2), 0 0 18px color-mix(in srgb, var(--gold) 30%, transparent);
+  cursor: pointer;
+  animation: notice-drop 0.35s var(--ease-out) both;
+}
+
+@keyframes notice-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.8rem);
+  }
+}

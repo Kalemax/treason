@@ -99,7 +99,7 @@ export function PlayerSeat({
           <div className="seat-badges">
             {p.isBot && <span className="badge bot">bot</span>}
             {isHost && <span className="badge">host</span>}
-            {!p.alive && <span className="badge danger">exiled</span>}
+            {!p.alive && <span className="badge danger">{p.left ? "left" : "exiled"}</span>}
             {waiting && (
               <span className="seat-deciding" aria-label="deciding">
                 <i />

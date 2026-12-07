@@ -2,7 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { RoleAvatar } from "@/components/cards";
 import { MUST_COUP_AT, ROLES, type Role } from "@/lib/roles";
-import { VARIANT } from "@/lib/variant";
+import { variantOf, type VariantId } from "@/lib/variant";
 
 interface Entry {
   role?: Role;
@@ -69,7 +69,8 @@ function Row({ e }: { e: Entry }) {
 }
 
 /** The rules at a glance: every action, its effect, and what counters it. */
-export function ReferenceChart() {
+export function ReferenceChart({ variant }: { variant: VariantId }) {
+  const VARIANT = variantOf({ variant });
   return (
     <section className="reference-card" aria-label="Rules reference">
       <header className="ref-title">
@@ -107,7 +108,7 @@ export function ReferenceChart() {
 const HIDE_KEY = "treason:hideReference";
 
 /** The chart as it sits in the table sidebar: shown by default, can be tucked away. */
-export function ReferencePanel() {
+export function ReferencePanel({ variant }: { variant: VariantId }) {
   const [open, setOpen] = useState(true);
   useEffect(() => {
     try {
@@ -131,13 +132,13 @@ export function ReferencePanel() {
       <button className="btn tiny ghost reference-toggle" onClick={toggle} aria-expanded={open}>
         {open ? "Hide" : "Show"} reference
       </button>
-      {open && <ReferenceChart />}
+      {open && <ReferenceChart variant={variant} />}
     </div>
   );
 }
 
 /** The chart as a dismissible sheet, opened from the top bar on screens too narrow for the sidebar. */
-export function ReferenceSheet({ onClose }: { onClose: () => void }) {
+export function ReferenceSheet({ variant, onClose }: { variant: VariantId; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -146,7 +147,7 @@ export function ReferenceSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal reference-sheet" onClick={(e) => e.stopPropagation()}>
-        <ReferenceChart />
+        <ReferenceChart variant={variant} />
       </div>
     </div>
   );

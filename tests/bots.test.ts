@@ -194,3 +194,37 @@ test("bots bluff, and they call bluffs more than they call the truth", () => {
   assert.ok(onBluff < 0.7, "a bluff has a real chance of working");
   assert.ok(onTruth > 0.01 && onTruth < 0.3, "the truth gets called now and then, not often");
 });
+
+// ---------------------------------------------------------------- pace and multi-character blocks
+
+test("bots pause long enough for people to follow, longest on a claim", async () => {
+  const { scheduleBots, BOT_DELAY_MS } = await import("../lib/bots");
+  const g = botGame(2);
+  scheduleBots(g, 0);
+  assert.ok((g.botDueAt ?? 0) >= 2000, "a bot's turn waits at least 2s");
+  assert.ok((BOT_DELAY_MS.respondAction ?? 0) >= (BOT_DELAY_MS.action ?? 0));
+});
+
+test("a 'Corsair or Envoy' block is a lie only if the blocker holds neither", () => {
+  const g = botGame(1);
+  const [a, b] = g.players;
+  give(a, "magnate", "magnate");
+  give(b, "shade", "warden");
+  const either = lieProbability(g, a, b, ["corsair", "envoy"]);
+  const one = lieProbability(g, a, b, "corsair");
+  assert.ok(either < one, "two characters are harder to lack than one");
+  // 13 unknown, 6 corsairs/envoys, 2 cards: P(neither) = 7/13 * 6/12.
+  assert.ok(Math.abs(either - (7 / 13) * (6 / 12)) < 1e-9);
+});
+
+test("a bot proves a block with whichever of its characters it holds", () => {
+  const g = botGame(2);
+  const [a, b] = g.players;
+  g.currentPlayerId = a.id;
+  give(b, "envoy", "magnate");
+  applyMove(g, a.id, { type: "action", action: "steal", targetId: b.id });
+  applyMove(g, g.players[2].id, { type: "pass" });
+  applyMove(g, b.id, { type: "block" });
+  applyMove(g, a.id, { type: "challenge" });
+  assert.deepEqual(chooseMove(g, b), { type: "reveal", cardIndex: 0 });
+});

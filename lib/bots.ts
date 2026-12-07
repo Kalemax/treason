@@ -11,7 +11,8 @@
 //    claiming more characters than you have cards.
 //  - They adapt. A table that never challenges gets bluffed more; a known liar gets called more.
 // They never look at a hidden card.
-import { ACTIONS, ALL_ROLES, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
+import { ACTIONS, COPIES_PER_ROLE, MUST_COUP_AT, type ActionType, type Role } from "./roles";
+import { blockersOf, costOf, courtSize } from "./rules";
 import {
   applyMove,
   availableActions,
@@ -26,8 +27,28 @@ import {
 } from "./engine";
 import { dossierOf } from "./dossier";
 
-/** Pause before bots act, so humans can follow what happened. */
-export const BOT_DELAY_MS = 1500;
+/**
+ * How long bots wait before acting, by what they are about to do, so the people at the table can
+ * read each step before the next one lands. A claim gets the longest pause: it is the moment a
+ * person may want to challenge or block, and the herald needs time to announce it.
+ */
+export const BOT_DELAY_MS: Partial<Record<Phase["type"], number>> = {
+  lobby: 0,
+  action: 2600,
+  respondAction: 3000,
+  respondBlock: 3000,
+  challengeDefense: 2400,
+  loseInfluence: 2200,
+  exchange: 2200,
+  ended: 0,
+};
+/** Up to this much is added at random, so bots don't move like clockwork. */
+export const BOT_JITTER_MS = 600;
+
+/** When bots waiting in the current phase should act, counted from `now`. */
+export function botDelay(g: Game): number {
+  return (BOT_DELAY_MS[g.phase.type] ?? 2500) + Math.floor(Math.random() * BOT_JITTER_MS);
+}
 
 /** Every number the bots' judgement rests on. Tuned with `npm run sim`. */
 export const TUNE = {
@@ -44,7 +65,7 @@ export const TUNE = {
   /** Noise on a bot's read of whether a claim is true (log-odds): a hunch, right or wrong. */
   hunch: 0.45,
   /** Standing dislike of an unbacked claim, in coins, before temperament. */
-  reluctance: 0.3,
+  reluctance: -0.7,
   /** How far temperament moves bluffing and challenging, in coins. */
   nerve: 0.9,
   doubt: 0.9,
@@ -55,6 +76,13 @@ export const TUNE = {
   killBlockCallRate: 0.34,
   /** How many observed claims the assumed call rate is worth. */
   callRatePrior: 8,
+  /**
+   * Appetite for catching a liar beyond what it is strictly worth, in coins. In a crowd the cold
+   * sum says "let someone else call it", and a table where nobody ever does is no fun to bluff at.
+   */
+  zeal: 0.6,
+  /** How far every claim is believed less than the trust tables say (log-odds). */
+  distrust: 0.4,
 };
 
 /** How much a bot wants to keep each character (higher = keep). */
@@ -69,15 +97,23 @@ const BLOCK_TRUST: Partial<Record<ActionType, number>> = { foreignAid: 1.4, stea
 const DESPERATE_TRUST = 0.2;
 
 /** How far the claim behind `act` can be taken at face value (log-odds). */
-export function trustIn(_g: Game, act: Act): number {
-  return ACTION_TRUST[act.type] ?? 1;
+export function trustIn(g: Game, act: Act): number {
+  return (ACTION_TRUST[act.type] ?? 1) - TUNE.distrust * crowd(g);
 }
 
 /** How far a block of `act` by `blocker` can be taken at face value (log-odds). */
-export function trustInBlock(_g: Game, act: Act, blocker: Player): number {
+export function trustInBlock(g: Game, act: Act, blocker: Player): number {
   // A block that is the blocker's only way to stay in the game proves very little.
-  if (KILLS.includes(act.type) && liveCards(blocker).length === 1) return DESPERATE_TRUST;
-  return BLOCK_TRUST[act.type] ?? 1;
+  if (KILLS.includes(act.type) && liveCards(blocker).length === 1) return DESPERATE_TRUST - TUNE.distrust * crowd(g);
+  return (BLOCK_TRUST[act.type] ?? 1) - TUNE.distrust * crowd(g);
+}
+
+/**
+ * How much of `zeal` and `distrust` applies: all of it at a crowded table, where everyone leaves
+ * the calling to someone else, little heads-up, where calls already come thick and fast.
+ */
+function crowd(g: Game): number {
+  return g.players.filter(isAlive).length > 2 ? 1 : 0.25;
 }
 
 /** Actions that cost the target a card. */
@@ -107,7 +143,7 @@ export function pendingBots(g: Game): Player[] {
 
 /** Call before every save so pollers know when to wake the bots. */
 export function scheduleBots(g: Game, now = Date.now()): void {
-  g.botDueAt = pendingBots(g).length ? now + BOT_DELAY_MS : null;
+  g.botDueAt = pendingBots(g).length ? now + botDelay(g) : null;
 }
 
 /**
@@ -199,11 +235,13 @@ function pick(options: Option[], temp: number): Move {
  * Chance that `claimant` holds none of `role`, by card counting alone: `bot` sees its own hand
  * and every face-up card, and treats the claimant's hidden cards as a random draw from the rest.
  */
-export function lieProbability(g: Game, bot: Player, claimant: Player, role: Role): number {
+export function lieProbability(g: Game, bot: Player, claimant: Player, role: Role | Role[]): number {
+  const roles = Array.isArray(role) ? role : [role];
   const known: Role[] = [...liveCards(bot).map((c) => c.role)];
   for (const p of g.players) for (const c of p.cards) if (c.revealed) known.push(c.role);
-  const unknownTotal = ALL_ROLES.length * COPIES_PER_ROLE - known.length;
-  const unknownOfRole = COPIES_PER_ROLE - known.filter((r) => r === role).length;
+  const unknownTotal = courtSize(g) - known.length;
+  // A claim of "any of these" is a lie only if the claimant holds none of them.
+  const unknownOfRole = roles.reduce((n, r) => n + COPIES_PER_ROLE - known.filter((k) => k === r).length, 0);
   const k = liveCards(claimant).length;
   if (unknownOfRole <= 0) return 1;
   let pNone = 1;
@@ -230,10 +268,13 @@ function storyRoles(g: Game, p: Player): Role[] {
  * much the claim itself counts as evidence (see ACTION_TRUST). Returns exactly 1 only when
  * every copy is accounted for.
  */
-export function suspicion(g: Game, viewer: Player, claimant: Player, role: Role, trust: number): number {
-  const prior = 1 - lieProbability(g, viewer, claimant, role);
+export function suspicion(g: Game, viewer: Player, claimant: Player, roles: Role | Role[], trust: number): number {
+  const prior = 1 - lieProbability(g, viewer, claimant, roles);
   if (prior <= 0) return 1;
   const d = dossierOf(g, claimant.id);
+  // For a claim of any of several characters, the likeliest of them speaks for the claim.
+  const list = Array.isArray(roles) ? roles : [roles];
+  const role = list.reduce((a, b) => ((d.lean[b] ?? 0) > (d.lean[a] ?? 0) ? b : a));
   const lean = d.lean[role] ?? 0;
   // A story told before counts for something; one already caught out counts fully against.
   let x = logit(Math.min(prior, 0.999)) + trust + (lean > 0 ? lean * 0.5 : lean);
@@ -340,18 +381,19 @@ function reach(bot: Player, gain: number): number {
 /** Chance nobody blocks `action` (aimed at `t`, if targeted). */
 function openChance(g: Game, bot: Player, action: ActionType, t?: Player): number {
   const info = ACTIONS[action];
-  if (info.blockers === "none" || !info.blockedBy.length) return 1;
+  const blockedBy = blockersOf(g, action);
+  if (info.blockers === "none" || !blockedBy.length) return 1;
   if (info.blockers === "target") {
     if (!t) return 1;
     let lacks = 1;
-    for (const r of info.blockedBy) lacks *= 1 - holdChance(g, bot, t, r);
+    for (const r of blockedBy) lacks *= 1 - holdChance(g, bot, t, r);
     const bluffs = KILLS.includes(action) ? (liveCards(t).length === 1 ? 0.5 : 0.1) : 0.2;
     return 1 - ((1 - lacks) * 0.95 + lacks * bluffs);
   }
   let open = 1;
   for (const f of opponents(g, bot)) {
     let lacks = 1;
-    for (const r of info.blockedBy) lacks *= 1 - holdChance(g, bot, f, r);
+    for (const r of blockedBy) lacks *= 1 - holdChance(g, bot, f, r);
     open *= 1 - Math.min(0.95, (1 - lacks) * 0.85 + 0.04);
   }
   return open;
@@ -391,7 +433,7 @@ function payoff(g: Game, bot: Player, action: ActionType, t?: Player): number | 
 function worth(g: Game, bot: Player, action: ActionType, t?: Player): number | null {
   const v = payoff(g, bot, action, t);
   if (v === null) return null;
-  return openChance(g, bot, action, t) * v - ACTIONS[action].cost;
+  return openChance(g, bot, action, t) * v - costOf(g, action, bot);
 }
 
 /** What it costs `bot` if `act` goes through, were it holding `cards` cards. */
@@ -441,7 +483,7 @@ export function chooseMove(g: Game, bot: Player): Move {
     case "respondBlock":
       return respondToBlock(g, bot, ph);
     case "challengeDefense": {
-      const proof = bot.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole);
+      const proof = bot.cards.findIndex((c) => !c.revealed && (ph.anyOf ?? [ph.claimedRole]).includes(c.role));
       return { type: "reveal", cardIndex: proof >= 0 ? proof : leastValuableCard(g, bot) };
     }
     case "loseInfluence":
@@ -503,15 +545,18 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
   if (info.claim && canChallenge(g, bot)) {
     const p = hunch(suspicion(g, bot, actor, info.claim, trustIn(g, act)));
     if (p >= 1) return { type: "challenge" };
-    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * TUNE.caution + doubt(bot) });
+    options.push({ move: { type: "challenge" }, ev: p * foeLoss(g, actor) - (1 - p) * backfire * TUNE.caution + doubt(bot) + TUNE.zeal * crowd(g) });
   }
 
-  for (const role of blockOptions(g, bot)) {
-    const risk = challengeRisk(g, bot, role, act);
-    if (hasRole(bot, role)) {
-      options.push({ move: { type: "block", role }, ev: risk * 0.5 * foeLoss(g, actor) });
+  // One block claims every character that could make it; show the one held, or the safest lie.
+  const blockers = blockOptions(g, bot);
+  if (blockers.length) {
+    const held = blockers.find((r) => hasRole(bot, r));
+    const risk = Math.min(...blockers.map((r) => challengeRisk(g, bot, r, act)));
+    if (held) {
+      options.push({ move: { type: "block", role: held }, ev: risk * 0.5 * foeLoss(g, actor) });
     } else if (risk < 1) {
-      options.push({ move: { type: "block", role }, ev: -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) });
+      options.push({ move: { type: "block", role: blockers[0] }, ev: -risk * backfire * TUNE.caution - 0.5 * reluctance(bot) });
     }
   }
   return pick(options, TUNE.responseTemp);
@@ -521,7 +566,7 @@ function respondToAction(g: Game, bot: Player, ph: Extract<Phase, { type: "respo
 function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respondBlock" }>): Move {
   const act = ph.act;
   const blocker = g.players.find((p) => p.id === ph.block.blockerId)!;
-  const p = hunch(suspicion(g, bot, blocker, ph.block.role, trustInBlock(g, act, blocker)));
+  const p = hunch(suspicion(g, bot, blocker, ph.block.anyOf ?? ph.block.role, trustInBlock(g, act, blocker)));
   if (p >= 1) return { type: "challenge" };
 
   let win = foeLoss(g, blocker);
@@ -530,7 +575,7 @@ function respondToBlock(g: Game, bot: Player, ph: Extract<Phase, { type: "respon
     const target = g.players.find((x) => x.id === act.targetId);
     win += Math.max(0, payoff(g, bot, act.type, target) ?? 0) * (KILLS.includes(act.type) ? 0.5 : 1);
   }
-  const ev = p * win - (1 - p) * ownLoss(liveCards(bot).length) * TUNE.caution + doubt(bot);
+  const ev = p * win - (1 - p) * ownLoss(liveCards(bot).length) * TUNE.caution + doubt(bot) + TUNE.zeal * crowd(g);
   return pick(
     [
       { move: { type: "pass" }, ev: 0 },

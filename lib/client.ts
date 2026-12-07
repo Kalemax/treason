@@ -1,5 +1,6 @@
 "use client";
 import type { Move } from "./engine";
+import type { VariantId } from "./variant";
 import type { GameView } from "./view";
 
 export interface Seat {
@@ -33,11 +34,11 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function createGameReq(name: string) {
+export function createGameReq(name: string, variant: VariantId = "base") {
   return call<{ code: string; token: string; playerId: string }>("/api/games", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, variant }),
   });
 }
 

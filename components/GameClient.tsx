@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearSeat, fetchView, loadSeat, saveSeat, sendMove, type Seat } from "@/lib/client";
-import type { Flash, Move } from "@/lib/engine";
+import type { Flash, Move, Notice } from "@/lib/engine";
 import type { GameView } from "@/lib/view";
 import { FlashReveal } from "./game/FlashReveal";
 import { GameEffects } from "./game/GameEffects";
@@ -14,6 +14,7 @@ import { TopBar } from "./game/TopBar";
 const POLL_MS = 1200;
 const HIDDEN_POLL_MS = 5000;
 const FLASH_MS = 4500;
+const NOTICE_MS = 6000;
 
 /**
  * The /g/[code] page: owns the seat, the polling loop and the current view, and hands the
@@ -28,6 +29,8 @@ export function GameClient({ code }: { code: string }) {
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<Flash | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const seenNoticeRef = useRef<number | null>(null);
   const versionRef = useRef<number | undefined>(undefined);
   const inLobbyRef = useRef(false);
   const leavingRef = useRef(false);
@@ -99,6 +102,26 @@ export function GameClient({ code }: { code: string }) {
     }
   }, [view]);
 
+  // Announce someone walking out ("Rowan left the game."), once, to everyone still here.
+  useEffect(() => {
+    if (!view) return;
+    const n = view.notice;
+    if (seenNoticeRef.current === null) {
+      seenNoticeRef.current = n?.id ?? 0;
+      return;
+    }
+    if (n && n.id > seenNoticeRef.current) {
+      seenNoticeRef.current = n.id;
+      setNotice(n);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(null), FLASH_MS);
@@ -126,6 +149,20 @@ export function GameClient({ code }: { code: string }) {
     send({ type: "leave" });
   }, [send]);
 
+  // Walking out of a game in progress: tell the server, forget the seat, back to the main menu.
+  const leaveGame = useCallback(async () => {
+    if (seat) {
+      leavingRef.current = true;
+      try {
+        await sendMove(code, seat.token, { type: "leave" });
+      } catch {
+        /* the game may already be gone; leave anyway */
+      }
+    }
+    clearSeat(code);
+    router.replace("/");
+  }, [code, seat, router]);
+
   if (notFound) return <GameNotFound code={code} />;
   if (!view) return <GameLoading code={code} />;
 
@@ -134,7 +171,12 @@ export function GameClient({ code }: { code: string }) {
 
   return (
     <main className="game">
-      <TopBar view={view} inGame={!inLobby} />
+      <TopBar view={view} inGame={!inLobby} onLeave={leaveGame} />
+      {notice && (
+        <div className="notice-banner" role="status" onClick={() => setNotice(null)}>
+          {notice.text}
+        </div>
+      )}
       {error && (
         <div className="toast" onClick={() => setError("")}>
           {error}

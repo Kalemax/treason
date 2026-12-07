@@ -300,3 +300,25 @@
     padding: 0.7rem;
   }
 }
+
+/* ---------- game mode ---------- */
+
+.lobby-mode {
+  padding: 1rem 1.1rem;
+  text-align: left;
+}
+
+.lobby-mode-name {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+.lobby-mode-name strong {
+  color: var(--gold-2);
+  font-family: var(--font-display), serif;
+}
+
+.lobby-mode .variant-note {
+  width: 100%;
+  box-shadow: none;
+}

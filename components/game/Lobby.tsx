@@ -2,8 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { joinGameReq, type Seat } from "@/lib/client";
 import { MAX_PLAYERS } from "@/lib/roles";
+import { variantOf } from "@/lib/variant";
 import type { GameView } from "@/lib/view";
 import type { Send } from "./shared";
+import { VariantPicker, VariantRules } from "./VariantPicker";
 
 const NAME_KEY = "treason:name";
 
@@ -203,6 +205,19 @@ export function Lobby({ view, send, leave, busy }: { view: GameView; send: Send;
         <p className="lobby-seat-count muted small">
           {n} of {MAX_PLAYERS} seats filled. 2 to {MAX_PLAYERS} players.
         </p>
+      </section>
+
+      <section className="lobby-mode panel" aria-label="Game mode">
+        {isHost ? (
+          <VariantPicker value={view.variant} onChange={(variant) => send({ type: "setVariant", variant })} disabled={busy} />
+        ) : (
+          <>
+            <p className="lobby-mode-name">
+              Mode: <strong>{variantOf(view).name}</strong>
+            </p>
+            <VariantRules variant={view.variant} className="lobby-mode-rules" />
+          </>
+        )}
       </section>
 
       <div className="lobby-actions">

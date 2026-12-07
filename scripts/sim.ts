@@ -120,11 +120,13 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
     }
     if (ph.type === "respondBlock" && ph.act.actorId === p.id && kind === "bot") {
       const blocker = g.players.find((x) => x.id === ph.block.blockerId)!;
-      const est = suspicion(g, p, blocker, ph.block.role, trustInBlock(g, ph.act, blocker));
+      const roles = ph.block.anyOf ?? [ph.block.role];
+      const est = suspicion(g, p, blocker, roles, trustInBlock(g, ph.act, blocker));
       const b = t.calibBlock[Math.min(9, Math.floor(est * 10))];
       b[0]++;
-      if (!hasRole(blocker, ph.block.role)) b[1]++;
+      if (!roles.some((r) => hasRole(blocker, r))) b[1]++;
     }
+    const blockRoles = ph.type === "respondAction" ? blocksFor(g, p) : [];
     try {
       applyMove(g, p.id, move);
     } catch {
@@ -157,7 +159,7 @@ function play(kinds: string[], brains: Record<string, Brain>, t: Tally) {
         open = { by: key, lie };
       }
     } else if (move.type === "block") {
-      const lie = hasRole(p, move.role) ? 0 : 1;
+      const lie = blockRoles.some((r) => hasRole(p, r)) ? 0 : 1;
       const key = DETAIL && ph.type === "respondAction" ? `${kind} block ${ph.act.type}` : `${kind} block`;
       const c = (t.claims[key] ??= { made: [0, 0], called: [0, 0] });
       c.made[lie]++;

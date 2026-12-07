@@ -1,5 +1,6 @@
 // What a single player is allowed to see. Hidden cards and the Court deck never leave the server.
-import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Phase } from "./engine";
+import { availableActions, blockOptions, canChallenge, isAlive, type Flash, type Game, type LogEntry, type Notice, type Phase } from "./engine";
+import { variantOf, type VariantId } from "./variant";
 import type { ActionType, Role } from "./roles";
 
 export interface PublicCard {
@@ -14,6 +15,8 @@ export interface PublicPlayer {
   cards: PublicCard[];
   alive: boolean;
   isBot: boolean;
+  /** Walked out of the game. */
+  left?: boolean;
 }
 
 export type PublicPhase =
@@ -22,6 +25,7 @@ export type PublicPhase =
 
 export interface GameView {
   code: string;
+  variant: VariantId;
   version: number;
   youId: string | null;
   hostId: string;
@@ -32,6 +36,7 @@ export interface GameView {
   log: LogEntry[];
   lastWinnerId: string | null;
   flash: Flash | null;
+  notice: Notice | null;
   you: {
     actions: ActionType[];
     canChallenge: boolean;
@@ -49,6 +54,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
   }
   return {
     code: g.code,
+    variant: variantOf(g).id,
     version: g.version,
     youId: me?.id ?? null,
     hostId: g.hostId,
@@ -57,6 +63,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
       name: p.name,
       coins: p.coins,
       isBot: !!p.isBot,
+      ...(p.left ? { left: true } : {}),
       alive: g.phase.type === "lobby" ? true : isAlive(p),
       cards: p.cards.map((c) => ({
         // Everyone sees all cards once the game is over.
@@ -70,6 +77,7 @@ export function viewFor(g: Game, playerId: string | null): GameView {
     log: g.log,
     lastWinnerId: g.lastWinnerId,
     flash: g.flash ?? null,
+    notice: g.notice ?? null,
     you: me
       ? {
           actions: availableActions(g, me),

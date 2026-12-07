@@ -40,12 +40,12 @@ function myMove(v: GameView): Move | null {
       if (!ph.awaiting.includes(me.id)) return null;
       const options: Move[] = [{ type: "pass" }, { type: "pass" }, { type: "pass" }];
       if (v.you?.canChallenge) options.push({ type: "challenge" });
-      for (const role of v.you?.blockOptions ?? []) options.push({ type: "block", role });
+      if (v.you?.blockOptions.length) options.push({ type: "block" });
       return any(options);
     }
     case "challengeDefense": {
       if (ph.defenderId !== me.id) return null;
-      const proof = me.cards.findIndex((c) => !c.revealed && c.role === ph.claimedRole);
+      const proof = me.cards.findIndex((c) => !c.revealed && c.role && (ph.anyOf ?? [ph.claimedRole]).includes(c.role));
       return { type: "reveal", cardIndex: proof >= 0 ? proof : firstLive };
     }
     case "loseInfluence":
