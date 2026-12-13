@@ -30,8 +30,11 @@ medallion) render them. To add a character, draw a portrait to this contract and
   `const id = useId();` and prefix every gradient / clipPath id, e.g. `` id={`${id}-skin`} ``.
 - Budget: roughly 120-260 elements, file under ~450 lines. Group with `<g>` and a comment per region
   (background, body, head, face, headwear, prop, lighting).
+- **Round computed numbers.** Coordinates worked out in code (`Math.atan2`, `Math.cos`, points along
+  a curve) can print differently on the server and in the browser, which breaks hydration. Round
+  them before they reach an attribute: `const r = (v: number) => Math.round(v * 1000) / 1000;`.
 
-## House style (all five must look like one set by one artist)
+## House style (every portrait must look like one set by one artist)
 
 - **Stylised painterly-vector bust portrait**, the kind of character art a premium modern card game
   ships: confident simplified shapes, a strong silhouette, believable anatomy underneath, dramatic
@@ -67,6 +70,9 @@ medallion) render them. To add a character, draw a portrait to this contract and
 
 ## The cast
 
+The five classic characters are in every mode. The Confessor replaces the Envoy in Rose & Thorn,
+and the five rivals hold seats in The Rival Court (see [docs/modes.md](../../../docs/modes.md)).
+
 | Character | Who they are |
 | --- | --- |
 | **Magnate**, Master of the Treasury (purple / gold) | A fabulously rich merchant-prince who taxes the realm. Man in his 50s, deep brown skin, heavy-lidded and self-satisfied, trimmed grey-white beard. Plum velvet robe with a broad gold-embroidered collar, a heavy gold chain of office, a soft velvet cap with a jewelled brooch. A ringed hand turning a gold coin, or coin stacks at his elbow. Behind him: a treasury vault arch, stacked coin and strongbox silhouettes, warm gold glow. |
@@ -74,3 +80,9 @@ medallion) render them. To add a character, draw a portrait to this contract and
 | **Corsair**, Scourge of the Coast (navy / cyan) | A pirate captain. Man in his 40s, sun-weathered olive-tan skin, black beard with a braid or two, a roguish grin with a gold tooth, an eyepatch, a gold hoop earring. Navy tricorn hat with cyan trim and a feather; long coat with brass buttons, open white shirt, a sash. A cutlass hilt over the shoulder. Behind him: stormy sea and sky in navy and teal, rigging and a billowing sail. |
 | **Envoy**, Voice of the Crown (green / lime-gold) | A diplomat. Woman in her 30s-40s, warm golden-tan skin, dark hair in an elegant high bun held by two gold pins and a small jade ornament, a composed knowing smile, one brow slightly raised. High-collared emerald silk robe with lime-gold embroidery. She holds a rolled parchment scroll with a red wax seal and ribbon at chest height. Behind her: a palace interior, a tall arched window or columns, soft lime-gold daylight, hanging banners. |
 | **Warden**, Shield of the Court (crimson / ivory-steel) | The guard who stops assassins. Woman in her 40s, dark brown skin, stern and unblinking, strong jaw, a scar on the cheek, silver-streaked black hair in tight braids pulled back. Steel gorget and pauldrons with ivory highlights over a crimson surcoat; an open-faced helm or a steel circlet. The rim of a large crimson-and-ivory shield in the lower foreground. Behind her: fortress battlements or a portcullis, crimson banners, cold ivory sky. |
+| **Confessor**, Keeper of Secrets (umber / amber) | Rose & Thorn's interrogator. A gaunt priest in his 60s, grey stubble, dark skullcap with the cowl pushed back. Umber habit with an amber-stitched stole and pendant; a lit taper held at his chest. Behind him: the lattice of a confessional screen, glowing. |
+| **Usurer**, Profits from Ruin (deep teal / copper) | The Rival Court's Coin seat. A moneylender in her late 50s: teal headwrap, round copper spectacles, fur-trimmed coat and a chain of keys, weighing coins on a small balance. Behind her: shelves of pledges. |
+| **Poisoner**, Slow Cup (plum / mint) | The Blade seat. The court's most charming cupbearer: a young man with glossy black curls and a too-sweet smile, offering a jewelled goblet that breathes a thread of mint vapour, one hand on his heart with a tiny vial between the fingers. Behind him: a candlelit banquet hall. |
+| **Castellan**, Keeper of the Gate (slate / torch orange) | The Shield seat. A broad, grey-bearded fortress commander in a slate quilted gambeson and mail collar, a torch raised beside his face, a ring of iron keys at his shoulder. Behind him: the half-raised portcullis of his gatehouse. |
+| **Brigand**, Terror of the King's Road (brown / ember) | The Hand seat. A highway robber in her 30s: wide-brimmed slouch hat with one long ember feather, wild auburn hair, freckles, a lopsided grin, kerchief round her neck, leather jerkin and a cloak thrown back. A fat stolen purse dangles from her raised gloved fist. Behind her: a forest road at dusk, a leaning signpost, an ember sunset. |
+| **Changeling**, Face of Many (indigo / pink) | The Whisper seat. An androgynous impostor in indigo court dress, lifting a porcelain half-mask away from a calm face. Behind them: a hall of mirrors that reflect someone not quite the same. |
